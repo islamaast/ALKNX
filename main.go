@@ -585,7 +585,7 @@ s.macdHist[sym] = mh
 }
 
 func tryBinance() bool {
-	resp, err := httpClient.Get("https://data-api.binance.vision/api/v3/ping")
+resp, err := httpClient.Get("https://api.binance.com/api/v3/ping")
 	if err != nil {
 		return false
 	}
