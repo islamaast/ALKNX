@@ -21,7 +21,6 @@ import (
 )
 
 // ---------- Config ----------
-
 type Config struct {
 	VolumeFilterEnabled bool               `json:"volume_filter_enabled"`
 	VolumeMin           float64            `json:"volume_min"`
@@ -53,7 +52,6 @@ var defaults = Config{
 }
 
 // ---------- Exchange ----------
-
 type Exchange struct {
 	Name string
 	Rest string
@@ -70,12 +68,10 @@ var exchanges = []Exchange{
 	}},
 	{Name: "OKX", Rest: "https://www.okx.com", WS: []string{
 		"wss://ws.okx.com/ws/v5/public",
-		"wssaws.okx.com/ws/v5/public",
 	}},
 }
 
 // ---------- State ----------
-
 type Bucket struct {
 	TS   int64
 	Low  float64
@@ -107,7 +103,7 @@ func newState() *State {
 	return &State{
 		tickers: make(map[string]float64), volumes: make(map[string]float64),
 		prevVolumes: make(map[string]float64), buckets: make(map[string][]Bucket),
-		pricesHist: make(map[string]float64), emaFast: make(map[string]float64),
+		pricesHist: make(map[string][]float64), emaFast: make(map[string]float64),
 		emaSlow: make(map[string]float64), macdHist: make(map[string][]float64),
 		volHist: make(map[string][]float64), hasFast: make(map[string]bool),
 		hasSlow: make(map[string]bool), SourceName: "Binance",
@@ -136,7 +132,6 @@ func ema(prev, price float64, period int, has bool) float64 {
 }
 
 // ---------- Tick handling ----------
-
 func (s *State) apply(sym string, price, vol float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -221,7 +216,6 @@ func toFloat(v interface{}) float64 {
 }
 
 // ---------- Indicators (caller must hold at least RLock) ----------
-
 func (s *State) rsiLocked(sym string) float64 {
 	ph := s.pricesHist[sym]
 	if len(ph) < 15 {
@@ -273,7 +267,6 @@ func (s *State) macdSignalLocked(sym string) (float64, float64) {
 }
 
 // ---------- Analysis ----------
-
 type Result struct {
 	Sym string
 	Ups, Buckets int
@@ -383,7 +376,6 @@ func (s *State) analyze(cfg Config, activeRVOL float64) {
 }
 
 // ---------- REST helpers ----------
-
 var httpClient = &http.Client{Timeout: 15 * time.Second}
 
 func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
@@ -624,12 +616,18 @@ func fetchSymbols(s *State) []string {
 		case "Bybit":
 			v, err := getJSON(rest+"/v5/market/instruments-info?category=spot", nil)
 			if err == nil {
-				tmpM := v.(map[string]interface{})
-				if m, ok := tmpM["result"].(map[string]interface{})["list"].([]interface{}) {
-					for _, s_ := range m {
-						item := s_.(map[string]interface{})
-						if item["status"] == "Trading" && item["quoteCoin"] == "USDT" {
-							symbols = append(symbols, item["symbol"].(string))
+				tmpM, ok := v.(map[string]interface{})
+				if ok {
+					result, ok := tmpM["result"].(map[string]interface{})
+					if ok {
+						list, ok := result["list"].([]interface{})
+						if ok {
+							for _, item := range list {
+								m, ok := item.(map[string]interface{})
+								if ok && m["status"] == "Trading" && m["quoteCoin"] == "USDT" {
+									symbols = append(symbols, m["symbol"].(string))
+								}
+							}
 						}
 					}
 				}
@@ -637,12 +635,15 @@ func fetchSymbols(s *State) []string {
 		case "OKX":
 			v, err := getJSON(rest+"/api/v5/public/instruments?instType=SPOT", nil)
 			if err == nil {
-				tmpD := v.(map[string]interface{})
-				if arr, ok := tmpD["data"].([]interface{}) {
-					for _, s_ := range arr {
-						item := s_.(map[string]interface{})
-						if item["state"] == "live" && item["quoteCcy"] == "USDT" {
-							symbols = append(symbols, item["symbol"].(string))
+				tmpD, ok := v.(map[string]interface{})
+				if ok {
+					arr, ok := tmpD["data"].([]interface{})
+					if ok {
+						for _, item := range arr {
+							m, ok := item.(map[string]interface{})
+							if ok && m["state"] == "live" && m["quoteCcy"] == "USDT" {
+								symbols = append(symbols, m["symbol"].(string))
+							}
 						}
 					}
 				}
@@ -650,11 +651,15 @@ func fetchSymbols(s *State) []string {
 		default:
 			v, err := getJSON(rest+"/api/v3/exchangeInfo", map[string]string{"User-Agent": "Mozilla/5.0"})
 			if err == nil {
-				if arr, ok := v.(map[string]interface{})["symbols"].([]interface{}) {
-					for _, s_ := range arr {
-						item := s_.(map[string]interface{})
-						if item["status"] == "TRADING" && item["quoteAsset"] == "USDT" {
-							symbols = append(symbols, item["symbol"].(string))
+				m, ok := v.(map[string]interface{})
+				if ok {
+					arr, ok := m["symbols"].([]interface{})
+					if ok {
+						for _, item := range arr {
+							sym, ok := item.(map[string]interface{})
+							if ok && sym["status"] == "TRADING" && sym["quoteAsset"] == "USDT" {
+								symbols = append(symbols, sym["symbol"].(string))
+							}
 						}
 					}
 				}
@@ -669,7 +674,6 @@ func fetchSymbols(s *State) []string {
 }
 
 // ---------- Stdlib WebSocket ----------
-
 func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), onClose func()) error {
 	u, err := url.Parse(urlStr)
 	if err != nil {
@@ -702,7 +706,6 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 		conn.Close()
 		return fmt.Sprint("bad status: ", resp.Status)
 	}
-	// handshake done — send subscription before read loop
 	if onConnect != nil {
 		onConnect(conn)
 	}
@@ -760,13 +763,11 @@ func (s *State) runWS(cfg Config, syms []string) {
 			s.mu.Lock()
 			s.wsConns = append(s.wsConns, conn)
 			s.mu.Unlock()
-			// send subscription for Bybit / OKX
 			if s.SourceName == "Bybit" {
 				args := make([]string, 0, len(syms))
 				for _, sym := range syms {
 					args = append(args, "tickers."+sym)
 				}
-				// chunk subscriptions to avoid oversized frames
 				for i := 0; i < len(args); i += 100 {
 					end := i + 100
 					if end > len(args) {
@@ -794,7 +795,7 @@ func (s *State) runWS(cfg Config, syms []string) {
 				}
 			}
 		}, func(msg string) {
-			var data interface{}]
+			var data interface{}
 			if err := json.NewDecoder(strings.NewReader(msg)).Decode(&data); err != nil {
 				return
 			}
@@ -852,7 +853,6 @@ func (s *State) runWS(cfg Config, syms []string) {
 }
 
 // ---------- Main ----------
-
 func main() {
 	cfg := defaults
 	if data, err := os.ReadFile("settings.json"); err == nil {
