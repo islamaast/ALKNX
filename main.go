@@ -816,7 +816,7 @@ if ok {
 						handleBinance(s, d)
 					}
 				}
-			} else if src == "Bybit" {
+						} else if src == "Bybit" {
 	m, ok := data.(map[string]interface{})
 			if ok {
 				d, ok := m["data"].(map[string]interface{})
