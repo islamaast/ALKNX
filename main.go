@@ -716,7 +716,7 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 	}
 	if resp.StatusCode != 101 {
 		conn.Close()
-	return fmt.Erroorf("bad status: %s", resp.Status)
+	return fmt.Errorf("bad status: %s", resp.Status)
 	}
 	if onConnect != nil {
 		onConnect(conn)
