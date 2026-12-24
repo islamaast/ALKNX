@@ -737,7 +737,7 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 				if _, err := io.ReadFull(reader, ext[:]); err != nil {
 					return
 				}
-Payloaden = int(binary.BigEndian.Uint16(ext[:]))
+payloadLen = int(binary.BigEndian.Uint16(ext[:]))
 			} else if payloadLen == 127 {
 				var ext [8]byte
 				if _, err := io.ReadFull(reader, ext[:]); err != nil {
