@@ -60,7 +60,7 @@ type Exchange struct {
 
 var exchanges = []Exchange{
 	{Name: "Binance", Rest: "https://api.binance.com", WS: []string{
-		"wss://data-stream.binance.vision/ws/!ticker@arr",
+"wss://data-stream.binance.vision:443/ws/!ticker@arr",
 		"wss://stream.binance.com:9443/ws/!ticker@arr",
 	}},
 	{Name: "Bybit", Rest: "https://api.bybit.com", WS: []string{
