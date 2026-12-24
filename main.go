@@ -771,6 +771,18 @@ payloadLen = int(binary.BigEndian.Uint16(ext[:]))
 	return nil
 }
 
+delay := time.Second
+for {
+s.runWS()
+time.Sleep(delay)
+delay *= 2
+if delay > 30*time.Second {
+delay = 30 * time.Second
+}
+}
+
+func (s *State) runWS(cfg Config, syms []string) {
+
 func (s *State) runWS(cfg Config, syms []string) {
 	for _, wsURL := range s.ActiveExchange.WS {
 		fmt.Print(fmt.Sprint("Connecting WS: ", wsURL, "\n"))
