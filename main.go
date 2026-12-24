@@ -103,8 +103,8 @@ func newState() *State {
 	return &State{
 		tickers: make(map[string]float64), volumes: make(map[string]float64),
 		prevVolumes: make(map[string]float64), buckets: make(map[string][]Bucket),
-		pricesHist: make(map[string]float64), emaFast: make(map[string]float64),
-		emaSlow: make(map[string]float64), macdHist: make(map[string]float64),
+	    pricesHist: make(map[string][]float64), emaFast: make(map[string]float64),
+	    emaSlow: make(map[string]float64), macdHist: make(map[string][]float64),
 		volHist: make(map[string][]float64), hasFast: make(map[string]bool),
 		hasSlow: make(map[string]bool), SourceName: "Binance",
 	}
@@ -155,14 +155,18 @@ func (s *State) apply(sym string, price, vol float64) {
 	}
 	s.trimBuckets(sym, 12)
 	s.pricesHist[sym] = append(s.pricesHist[sym], price)
-	s.trim(&s.pricesHist[sym], 200)
+	ph := s.pricesHist[sym]
+	s.trim(&ph, 200)
+	s.pricesHist[sym] = ph
 	s.emaFast[sym] = ema(s.emaFast[sym], price, 9, s.hasFast[sym])
 	s.hasFast[sym] = true
 	s.emaSlow[sym] = ema(s.emaSlow[sym], price, 21, s.hasSlow[sym])
 	s.hasSlow[sym] = true
 	if s.hasFast[sym] && s.hasSlow[sym] {
 		s.macdHist[sym] = append(s.macdHist[sym], s.emaFast[sym]-s.emaSlow[sym])
-		s.trim(&s.macdHist[sym], 9)
+mh := s.macdHist[sym]
+s.trim(&mh, 9)
+s.macdHist[sym] = mh
 	}
 	if len(s.buckets[sym]) >= 2 {
 		prev := s.buckets[sym][len(s.buckets[sym])-2]
@@ -171,7 +175,9 @@ func (s *State) apply(sym string, price, vol float64) {
 			prevBucketVol = s.buckets[sym][len(s.buckets[sym])-3].Vol
 		}
 		s.volHist[sym] = append(s.volHist[sym], math.Max(prev.Vol-prevBucketVol, 0))
-		s.trim(&s.volHist[sym], 48)
+vh := s.volHist[sym]
+s.trim(&vh, 48)
+s.volHist[sym] = vh
 	}
 }
 
@@ -391,7 +397,7 @@ func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	return json.NewDecoder(resp.Body).Decode(new(interface{}))
+return nil, json.NewDecoder(resp.Body).Decode(new(interface{}))
 }
 
 func fetchKlinesBinance(s *State, sym, timeframe string) []interface{} {
@@ -440,7 +446,9 @@ func loadHistoryOnce(s *State, symbols []string, cfg Config) {
 					s.hasSlow[sym] = true
 					if s.hasFast[sym] && s.hasSlow[sym] {
 						s.macdHist[sym] = append(s.macdHist[sym], s.emaFast[sym]-s.emaSlow[sym])
-						s.trim(&s.macdHist[sym], 9)
+mh := s.macdHist[sym]
+s.trim(&mh, 9)
+s.macdHist[sym] = mh
 					}
 					s.mu.Unlock()
 				}
@@ -497,7 +505,9 @@ func loadHistoryOnce(s *State, symbols []string, cfg Config) {
 					s.hasSlow[sym] = true
 					if s.hasFast[sym] && s.hasSlow[sym] {
 						s.macdHist[sym] = append(s.macdHist[sym], s.emaFast[sym]-s.emaSlow[sym])
-						s.trim(&s.macdHist[sym], 9)
+mh := s.macdHist[sym]
+s.trim(&mh, 9)
+s.macdHist[sym] = mh
 					}
 					s.mu.Unlock()
 				}
@@ -554,7 +564,9 @@ func loadHistoryOnce(s *State, symbols []string, cfg Config) {
 					s.hasSlow[sym] = true
 					if s.hasFast[sym] && s.hasSlow[sym] {
 						s.macdHist[sym] = append(s.macdHist[sym], s.emaFast[sym]-s.emaSlow[sym])
-						s.trim(&s.macdHist[sym], 9)
+mh := s.macdHist[sym]
+s.trim(&mh, 9)
+s.macdHist[sym] = mh
 					}
 					s.mu.Unlock()
 				}
@@ -704,7 +716,7 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 	}
 	if resp.StatusCode != 101 {
 		conn.Close()
-		return fmt.Sprint("bad status: ", resp.Status)
+	return fmt.Erroorf("bad status: %s", resp.Status)
 	}
 	if onConnect != nil {
 		onConnect(conn)
