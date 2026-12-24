@@ -397,11 +397,22 @@ return nil, err
 resp, err := httpClient.Do(req)
 if err != nil {
 return nil, err
-}
-defer resp.Body.Close()
-var v interface{}
-err := json.NewDecoder(resp.Body).Decode(&v)
-return v, err
+func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
+	req, err := http.NewRequest("GET", urlStr, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var v interface{}
+	err = json.NewDecoder(resp.Body).Decode(&v)
+	return v, err
 }
 
 func fetchKlinesBinance(s *State, sym, timeframe string) []interface{} {
