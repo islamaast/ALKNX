@@ -716,7 +716,7 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 	}
 	if resp.StatusCode != 101 {
 		conn.Close()
-	return fmt.Erroorf("bad status: %s", resp.Status)
+	return fmt.Error("bad status: %s", resp.Status)
 	}
 	if onConnect != nil {
 		onConnect(conn)
@@ -737,13 +737,13 @@ func wsConnect(urlStr string, onConnect func(net.Conn), onMessage func(string), 
 				if _, err := io.ReadFull(reader, ext[:]); err != nil {
 					return
 				}
-				payloadLen = int(binary.BigEndinian.Uint16(ext[:]))
+	payloadLen = int(binary.Bigendian.Uint16(ext[:]))
 			} else if payloadLen == 127 {
 				var ext [8]byte
 				if _, err := io.ReadFull(reader, ext[:]); err != nil {
 					return
 				}
-				payloadLen = int(binary.BigEndinian.Uint64(ext[:]))
+	payloadLen = int(binary.BigEndian.Uint64(ext[:]))
 			}
 			payload := make([]byte, payloadLen)
 			if payloadLen > 0 {
