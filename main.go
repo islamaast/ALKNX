@@ -773,7 +773,15 @@ payloadLen = int(binary.BigEndian.Uint16(ext[:]))
 
 delay := time.Second
 for {
-s.runWS()
+delay := time.Second
+for {
+	s.runWS()
+	time.Sleep(delay)
+	delay *= 2
+	if delay > 30*time.Second {
+		delay = 30 * time.Second
+	}
+}
 time.Sleep(delay)
 delay *= 2
 if delay > 30*time.Second {
@@ -915,5 +923,13 @@ func main() {
 	syms := fetchSymbols(s)
 	fmt.Print(fmt.Sprint("Loaded ", len(syms), " symbols from ", s.SourceName, "\n"))
 	go loadHistoryOnce(s, syms, cfg)
+	delay := time.Second
+for {
 	s.runWS(cfg, syms)
+	time.Sleep(delay)
+	delay *= 2
+	if delay > 30*time.Second {
+		delay = 30 * time.Second
+	}
+}
 }
