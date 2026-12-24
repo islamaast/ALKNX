@@ -795,45 +795,47 @@ func (s *State) runWS(cfg Config, syms []string) {
 				}
 			}
 		}, func(msg string) {
-          var data interface{}
+			var data interface{}
 			if err := json.NewDecoder(strings.NewReader(msg)).Decode(&data); err != nil {
 				return
 			}
 			src := s.SourceName
 			if src == "Binance" {
 				arr, ok := data.([]interface{})
-if ok {
+				if ok {
 					for _, item := range arr {
 						d, ok := item.(map[string]interface{})
-if ok {
+						if ok {
 							handleBinance(s, d)
 						}
 					}
 				} else {
-d, ok := data.(map[string]interface{})
-if ok {
-					if d["e"] == "24hrTicker" {
-						handleBinance(s, d)
+					d, ok := data.(map[string]interface{})
+					if ok {
+						if d["e"] == "24hrTicker" {
+							handleBinance(s, d)
+						}
 					}
 				}
-						} else if src == "Bybit" {
-	m, ok := data.(map[string]interface{})
-			if ok {
-				d, ok := m["data"].(map[string]interface{})
+			} else if src == "Bybit" {
+				m, ok := data.(map[string]interface{})
 				if ok {
-					handleBybit(s, d)
-				} else {
-					arr, ok := m["data"].([]interface{})
+					d, ok := m["data"].(map[string]interface{})
 					if ok {
-						for _, item := range arr {
-							d, ok := item.(map[string]interface{})
-							if ok {
-								handleBybit(s, d)
+						handleBybit(s, d)
+					} else {
+						arr, ok := m["data"].([]interface{})
+						if ok {
+							for _, item := range arr {
+								d, ok := item.(map[string]interface{})
+								if ok {
+									handleBybit(s, d)
+								}
 							}
 						}
 					}
 				}
-		} else if src == "OKX" {
+			} else if src == "OKX" {
 				m, ok := data.(map[string]interface{})
 				if ok {
 					d, ok := m["data"].(map[string]interface{})
@@ -846,6 +848,7 @@ if ok {
 								d, ok := item.(map[string]interface{})
 								if ok {
 									handleOKX(s, d)
+								}
 							}
 						}
 					}
