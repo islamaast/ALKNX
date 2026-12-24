@@ -393,11 +393,12 @@ func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
 		req.Header.Set(k, v)
 	}
 	resp, err := httpClient.Do(req)
-	if err != nil {
+if err != nil {
+var v interface{}
 err := json.NewDecoder(resp.Body).Decode(&v)
 return v, err
-	}
-	defer resp.Body.Close()
+}
+defer resp.Body.Close()
 return nil, json.NewDecoder(resp.Body).Decode(new(interface{}))
 }
 
