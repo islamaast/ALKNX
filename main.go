@@ -795,43 +795,57 @@ func (s *State) runWS(cfg Config, syms []string) {
 				}
 			}
 		}, func(msg string) {
-			var data interface{}()
+          var data interface{}
 			if err := json.NewDecoder(strings.NewReader(msg)).Decode(&data); err != nil {
 				return
 			}
 			src := s.SourceName
 			if src == "Binance" {
-				if arr, ok := data.([]interface{}) {
+				arr, ok := data.([]interface{})
+if ok {
 					for _, item := range arr {
-						if d, ok := item.(map[string]interface{}) {
+						d, ok := item.(map[string]interface{})
+if ok {
 							handleBinance(s, d)
 						}
 					}
-				} else if d, ok := data.(map[string]interface{}) {
+				} else {
+d, ok := data.(map[string]interface{})
+if ok {
 					if d["e"] == "24hrTicker" {
 						handleBinance(s, d)
 					}
 				}
 			} else if src == "Bybit" {
-				if m, ok := data.(map[string]interface{}) {
-					if d, ok := m["data"].(map[string]interface{}) {
-						handleBybit(s, d)
-					} else if arr, ok := m["data"].([]interface{}) {
+	m, ok := data.(map[string]interface{})
+			if ok {
+				d, ok := m["data"].(map[string]interface{})
+				if ok {
+					handleBybit(s, d)
+				} else {
+					arr, ok := m["data"].([]interface{})
+					if ok {
 						for _, item := range arr {
-							if d, ok := item.(map[string]interface{}) {
+							d, ok := item.(map[string]interface{})
+							if ok {
 								handleBybit(s, d)
 							}
 						}
 					}
 				}
-			} else if src == "OKX" {
-				if m, ok := data.(map[string]interface{}) {
-					if d, ok := m["data"].(map[string]interface{}) {
+		} else if src == "OKX" {
+				m, ok := data.(map[string]interface{})
+				if ok {
+					d, ok := m["data"].(map[string]interface{})
+					if ok {
 						handleOKX(s, d)
-					} else if arr, ok := m["data"].([]interface{}) {
-						for _, item := range arr {
-							if d, ok := item.(map[string]interface{}) {
-								handleOKX(s, d)
+					} else {
+						arr, ok := m["data"].([]interface{})
+						if ok {
+							for _, item := range arr {
+								d, ok := item.(map[string]interface{})
+								if ok {
+									handleOKX(s, d)
 							}
 						}
 					}
