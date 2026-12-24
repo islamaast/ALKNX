@@ -394,7 +394,7 @@ func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-v, err := json.NewDecoder(resp.Body).Decode(&v)
+err := json.NewDecoder(resp.Body).Decode(&v)
 return v, err
 	}
 	defer resp.Body.Close()
