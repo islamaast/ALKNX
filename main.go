@@ -401,7 +401,7 @@ func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
 	err = json.NewDecoder(resp.Body).Decode(&v)
 	return v, err
 }
-}
+
 
 func fetchKlinesBinance(s *State, sym, timeframe string) []interface{} {
 	urlStr := fmt.Sprint(s.ActiveExchange.Rest, "/api/v3/klines?symbol=", sym, "&interval=", timeframe, "&limit=50")
