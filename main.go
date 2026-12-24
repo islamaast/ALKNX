@@ -103,8 +103,8 @@ func newState() *State {
 	return &State{
 		tickers: make(map[string]float64), volumes: make(map[string]float64),
 		prevVolumes: make(map[string]float64), buckets: make(map[string][]Bucket),
-		pricesHist: make(map[string][]float64), emaFast: make(map[string]float64),
-		emaSlow: make(map[string]float64), macdHist: make(map[string][]float64),
+		pricesHist: make(map[string]float64), emaFast: make(map[string]float64),
+		emaSlow: make(map[string]float64), macdHist: make(map[string]float64),
 		volHist: make(map[string][]float64), hasFast: make(map[string]bool),
 		hasSlow: make(map[string]bool), SourceName: "Binance",
 	}
@@ -795,7 +795,7 @@ func (s *State) runWS(cfg Config, syms []string) {
 				}
 			}
 		}, func(msg string) {
-			var data interface{}
+			var data interface{}()
 			if err := json.NewDecoder(strings.NewReader(msg)).Decode(&data); err != nil {
 				return
 			}
