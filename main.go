@@ -394,13 +394,14 @@ func getJSON(urlStr string, headers map[string]string) (interface{}, error) {
 	}
 	if err != nil {
 return nil, err
+resp, err := httpClient.Do(req)
 if err != nil {
+return nil, err
+}
+defer resp.Body.Close()
 var v interface{}
 err := json.NewDecoder(resp.Body).Decode(&v)
 return v, err
-}
-defer resp.Body.Close()
-return nil, json.NewDecoder(resp.Body).Decode(new(interface{}))
 }
 
 func fetchKlinesBinance(s *State, sym, timeframe string) []interface{} {
