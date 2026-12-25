@@ -308,7 +308,7 @@ func handle(d miniTicker) {
 	trim(&ph, 200)
 	pricesHist[sym] = ph
 	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(temaSlow[sym], price, 21)
+	emaSlow[sym] = ema(emaSlow[sym], price, 21)
 	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
@@ -663,7 +663,7 @@ func loadHistory() {
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
 			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
