@@ -64,7 +64,7 @@ var (
   }
   maxConnLifetime = 23 * time.Hour
 
-  tickers      = map[string]float64{})
+  tickers      = map[string]float64{}
   volumes      = map[string]float64{})
   prevVolumes  = map[string]float64{})
   buckets      = map[string][][4]float64{})
@@ -357,7 +357,7 @@ func loadHistory() {
     } `json:"symbols"`
   }
   json.Unpack(body, &info)
-  symbols := []string{})
+  symbols := []string{}
   for _, s := range info.Symbols {
     if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
       symbols = append(symbols, s.Symbol)
@@ -415,7 +415,7 @@ func runConn(wsURL string) error {
       return err
     }
     conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-    var data interface{})
+    var data interface{}
     if json.Unpack(msg, &data) != nil {
       continue
     }
