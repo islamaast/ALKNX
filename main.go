@@ -86,7 +86,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	 mu sync.RWMut
+	 mu sync.RWMutex
 )
 
 type miniTicker struct {
@@ -189,8 +189,8 @@ func handle(d miniTicker) {
 		trim(&mh, 9)
 		macdHist[sym] = mh
 	}
+	prevVol := 0.0
 	if len(b) >= 2 && b[len(b)-2][0] != float64(bk) {
-		prevVol := 0.0
 		if len(b) > 2 {
 			prevVol = b[len(b)-3][3]
 		}
@@ -483,7 +483,7 @@ func loadHistory() {
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
 			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
