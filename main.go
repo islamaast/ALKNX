@@ -83,7 +83,8 @@ var (
 	emaSlow     = map[string]float64{} 
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
-	 mu sync.RWMutex
+	sessionVol  = map[string]map[string]float64{} 
+	 mu sync.RWmutex
 )
 
 type miniTicker struct {
@@ -154,6 +155,7 @@ func handle(d miniTicker) {
 	tickers[sym] = price
 	prevVolumes[sym] = volumes[sym]
 	volumes[sym] = qv
+	trackSessionVol(sym, qv)
 	now := time.Now().Unix()
 	bk := now / bucketSec
 	b := buckets[sym]
@@ -380,6 +382,55 @@ func activeRVOL() float64 {
 	return cfg.RVOLMultiplier
 }
 
+func sessionOf(t time.Time) string {
+	h := t.UTC().Hour()
+	switch {
+	case h >= 0 && h < 8:
+		return "Asia"
+	case h >= 8 && h < 13:
+		return "London"
+	case h >= 13 && h < 21:
+		return "NewYork"
+	default:
+		return "Quiet"
+	}
+}
+
+func trackSessionVol(sym string, qv float64) {
+	sess := sessionOf(time.Now())
+	if sessionVol[sym] == nil {
+		sessionVol[sym] = map[string]float64{} 
+	}
+	sessionVol[sym][sess] += qv
+}
+
+func printSessionRanking() {
+	mu.RLock()
+	defer mu.RUnlock()
+	totals := map[string]float64{} 
+	for _, sv := range sessionVol {
+		for sess, v := range sv {
+			totals[sess] += v
+		}
+	}
+	if len(totals) == 0 {
+		return
+	}
+	type sv struct {
+		name string
+		vol  float64
+	}
+	var list []sv
+	for k, v := range totals {
+		list = append(list, sv{k, v})
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].vol > list[j].vol })
+	fmt.Print("\n=== Session Ranking ===\n")
+	for i, s := range list {
+		fmt.Print(i+1, ". ", s.name, " | Vol ", s.vol/1e6, "M\n")
+	}
+}
+
 func loadHistory() {
 	fmt.Print("Loading historical candles...\n")
 	resp, err := http.Get("https://api.binance.com/api/v3/exchangeInfo")
@@ -388,7 +439,7 @@ func loadHistory() {
 		return
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	_, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Symbols []struct {
 			Symbol               string `json:"symbol"`
@@ -397,7 +448,7 @@ func loadHistory() {
 			IsSpotTradingAllowed bool   `json:"isSpotTradingAllowed"`
 		} `json:"symbols"`
 	}
-	json.NewDecoder(bytes.NewReader(body)).Decode(&info)
+	json.NewDecoder(bytes.NewReader(_)).Decode(&info)
 	symbols := []string{} 
 	for _, s := range info.Symbols {
 		if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
@@ -551,6 +602,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 			}
 		}
 		analyze()
+		printSessionRanking()
 		time.Sleep(5 * time.Second)
 	}
 	return nil
