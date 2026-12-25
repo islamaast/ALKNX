@@ -1,6 +1,7 @@
 package main
 
 import (
+  "bytes"
   "encoding/json"
   "fmt"
   "io"
@@ -64,16 +65,16 @@ var (
   }
   maxConnLifetime = 23 * time.Hour
 
-  tickers      = map[string]float64{}
-  volumes      = map[string]float64{}
-  prevVolumes  = map[string]float64{}
-  buckets      = map[string][][4]float64{}
-  pricesHist   = map[string][]float64{}
-  emaFast      = map[string]float64{}
-  emaSlow      = map[string]float64{}
-  macdHist     = map[string][]float64{}
-  volHist      = map[string][]float64{}
-  mu     sync.RWMu
+  tickers      = map[string]float64{})
+  volumes      = map[string]float64{})
+  prevVolumes  = map[string]float64{})
+  buckets      = map[string][][4]float64{})
+  pricesHist   = map[string][]float64{})
+  emaFast      = map[string]float64{})
+  emaSlow      = map[string]float64{})
+  macdHist     = map[string][]float64{})
+  volHist      = map[string][]float64{})
+  mu     sync.RWMu)
 )
 
 type miniTicker struct {
@@ -356,8 +357,8 @@ func loadHistory() {
       IsSpotTradingAllowed bool  `json:"isSpotTradingAllowed"`
     } `json:"symbols"`
   }
-  json.Unpack(body, &info)
-  symbols := []string{}
+  json.NewDecoder(bytes.NewReader(body)).Decode(&info)
+  symbols := []string{})
   for _, s := range info.Symbols {
     if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
       symbols = append(symbols, s.Symbol)
@@ -372,8 +373,8 @@ func loadHistory() {
     }
     b, _ := io.ReadAll(r.Body)
     r.Body.Close()
-    var klines [][]interface{}
-    json.Unpack(b, &klines)
+    var klines [][]interface{})
+    json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
     mu.Lock()
     for _, c := range klines {
       close, _ := parseFloat(fmt.Sprint(c[4]))
@@ -415,22 +416,22 @@ func runConn(wsURL string) error {
       return err
     }
     conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-    var data interface{}
-    if json.Unpack(msg, &data) != nil {
+    var data interface{})
+    if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
       continue
     }
     switch v := data.(type) {
     case map[string]interface{}:
       b, _ := json.Marshal(v)
       var t miniTicker
-      if json.Unpack(b, &t) == nil && t.Symbol != "" {
+      if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
         handle(t)
       }
     case []interface{}:
       for _, item := range v {
         b, _ := json.Marshal(item)
         var t miniTicker
-        if json.Unpack(b, &t) == nil && t.Symbol != "" {
+        if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
           handle(t)
         }
       }
@@ -451,9 +452,4 @@ func main() {
     }
   }
   fmt.Print("All WebSocket URLs failed. Exiting.\n")
-}
-
-// json.Unpack is an alias helper (defined below to avoid import cycle in this sketch)
-func init() {
-  // placeholder - real code uses json.Decoder/json.Marshal directly
 }
