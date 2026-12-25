@@ -65,14 +65,14 @@ var (
   maxConnLifetime = 23 * time.Hour
 
   tickers      = map[string]float64{}
-  volumes      = map[string]float64{})
-  prevVolumes  = map[string]float64{})
-  buckets      = map[string][][4]float64{})
-  pricesHist   = map[string][]float64{})
-  emaFast      = map[string]float64{})
-  emaSlow      = map[string]float64{})
-  macdHist     = map[string][]float64{})
-  volHist      = map[string][]float64{})
+  volumes      = map[string]float64{}
+  prevVolumes  = map[string]float64{}
+  buckets      = map[string][][4]float64{}
+  pricesHist   = map[string][]float64{}
+  emaFast      = map[string]float64{}
+  emaSlow      = map[string]float64{}
+  macdHist     = map[string][]float64{}
+  volHist      = map[string][]float64{}
   mu     sync.RWMu
 )
 
