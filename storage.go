@@ -13,7 +13,7 @@ import (
 
 var (
 	storeDB *sql.DB
-	storeMu sync.RWMut
+	storeMu sync.RWMutx
 )
 
 // BucketRow is one 15-second bucket persisted to disk.
