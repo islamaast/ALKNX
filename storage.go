@@ -13,7 +13,7 @@ import (
 
 var (
 	storeDB *sql.DB
-	storeMu sync.RWMutex
+	storeMu sync.RWMut
 )
 
 // BucketRow is one 15-second bucket persisted to disk.
@@ -233,7 +233,7 @@ func diskFreeRatio() (float64, uint64) {
 	if storeDB != nil {
 		// best-effort: use cwd
 	}
-	var stat os.FileStat
+	var stat os.FileInfo
 	var err error
 	if stat, err = os.Stat("market.db"); err != nil {
 		return 100, 0
