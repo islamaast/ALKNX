@@ -151,6 +151,25 @@ func ema(prev, price float64, period int) float64 {
 	return price*k + prev*(1-k)
 }
 
+// passesStorageFilter: only symbols passing volume + RVOL filters get persisted (Notion spec).
+func passesStorageFilter(sym string, b [][4]float64) bool {
+	if cfg.VolumeFilterEnabled {
+		if len(b) < 2 {
+			return false
+		}
+		if b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
+			return false
+		}
+	}
+	if cfg.RVOLFilterEnabled {
+		rv := rvol(sym)
+		if rv < 0 || rv < activeRVOL() {
+			return false
+		}
+	}
+	return true
+}
+
 func handle(d miniTicker) {
 	price, _ := parseFloat(d.Close)
 	qv, _ := parseFloat(d.QuoteVolume)
@@ -199,8 +218,8 @@ func handle(d miniTicker) {
 		trim(&vh, 48)
 		volHist[sym] = vh
 	}
-	// Layer 1: persist every closed bucket to SQLite.
-	if len(b) >= 2 {
+	// Layer 1: persist closed bucket only if it passes storage filters.
+	if len(b) >= 2 && passesStorageFilter(sym, b) {
 		prev := b[len(b)-2]
 		go saveBucket(sym, int64(prev[0]), prev[1], prev[2], max(prev[3]-prevVol, 0))
 	}
