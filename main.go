@@ -65,16 +65,16 @@ var (
   }
   maxConnLifetime = 23 * time.Hour
 
-  tickers      = map[string]float64{})
-  volumes      = map[string]float64{})
-  prevVolumes  = map[string]float64{})
-  buckets      = map[string][][4]float64{})
-  pricesHist   = map[string][]float64{})
-  emaFast      = map[string]float64{})
-  emaSlow      = map[string]float64{})
-  macdHist     = map[string][]float64{})
-  volHist      = map[string][]float64{})
-  mu     sync.RWMu)
+  tickers      = map[string]float64{} 
+  volumes      = map[string]float64{} 
+  prevVolumes  = map[string]float64{} 
+  buckets      = map[string][][4]float64{} 
+  pricesHist   = map[string][]float64{} 
+  emaFast      = map[string]float64{} 
+  emaSlow      = map[string]float64{} 
+  macdHist     = map[string][]float64{} 
+  volHist      = map[string][]float64{} 
+  mu     sync.RWMu 
 )
 
 type miniTicker struct {
@@ -358,7 +358,7 @@ func loadHistory() {
     } `json:"symbols"`
   }
   json.NewDecoder(bytes.NewReader(body)).Decode(&info)
-  symbols := []string{})
+  symbols := []string{} 
   for _, s := range info.Symbols {
     if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
       symbols = append(symbols, s.Symbol)
@@ -373,7 +373,7 @@ func loadHistory() {
     }
     b, _ := io.ReadAll(r.Body)
     r.Body.Close()
-    var klines [][]interface{})
+    var klines [][]interface{} 
     json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
     mu.Lock()
     for _, c := range klines {
@@ -416,7 +416,7 @@ func runConn(wsURL string) error {
       return err
     }
     conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-    var data interface{})
+    var data interface{} 
     if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
       continue
     }
