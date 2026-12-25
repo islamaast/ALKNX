@@ -432,7 +432,7 @@ func printSessionRanking() {
 }
 
 func loadHistory() {
-	fmt.Print("Loading historical candles...\n")
+fmt.Print("Loading historical candles...\n")
 	resp, err := http.Get("https://api.binance.com/api/v3/exchangeInfo")
 	if err != nil {
 		fmt.Print("Failed to fetch symbols: ", err, "\n")
