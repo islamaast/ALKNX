@@ -86,7 +86,13 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	 mu sync.RWMutex
+	// slice tracking for layer 2: per symbol, per 30-min slice index -> bucket count / open / low / high / volume
+	sliceBuckets = map[string]map[int]int{} 
+	sliceOpen    = map[string]map[int]float64{} 
+	sliceLow     = map[string]map[int]float64{} 
+	sliceHigh    = map[string]map[int]float64{} 
+	sliceVol     = map[string]map[int]float64{} 
+	 mu sync.RW Mutex
 )
 
 type miniTicker struct {
@@ -170,6 +176,51 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
 	return true
 }
 
+// sliceIndex returns the 30-minute slice index (0-47) for a unix timestamp.
+func sliceIndex(ts int64) int {
+	return int((ts % 86400) / 1800)
+}
+
+// ensureSliceMaps initializes per-symbol slice maps if missing.
+func ensureSliceMaps(sym string) {
+	if sliceBuckets[sym] == nil {
+		sliceBuckets[sym] = map[int]int{} 
+		sliceOpen[sym] = map[int]float64{} 
+		sliceLow[sym] = map[int]float64{} 
+		sliceHigh[sym] = map[int]float64{} 
+		sliceVol[sym] = map[int]float64{} 
+	}
+}
+
+// closeSliceIfNeeded flushes a completed 30-min slice to layer 2 storage.
+func closeSliceIfNeeded(sym string, prevSlice int) {
+	if sliceBuckets[sym] == nil {
+		return
+	}
+	count := sliceBuckets[sym][prevSlice]
+	if count == 0 {
+		return
+	}
+	now := time.Now()
+	date := now.Format("2006-01-02")
+	sess := sessionOf(now)
+	openP := sliceOpen[sym][prevSlice]
+	lowP := sliceLow[sym][prevSlice]
+	highP := sliceHigh[sym][prevSlice]
+	volP := sliceVol[sym][prevSlice]
+	// close price = last close of the last bucket in this slice (approximated by current ticker)
+	closeP := tickers[sym]
+	if closeP == 0 {
+		closeP = highP
+	}
+	go saveSessionAgg(sym, date, sess, prevSlice, lowP, highP, volP, openP, closeP, count)
+	delete(sliceBuckets[sym], prevSlice)
+	delete(sliceOpen[sym], prevSlice)
+	delete(sliceLow[sym], prevSlice)
+	delete(sliceHigh[sym], prevSlice)
+	delete(sliceVol[sym], prevSlice)
+}
+
 func handle(d miniTicker) {
 	price, _ := parseFloat(d.Close)
 	qv, _ := parseFloat(d.QuoteVolume)
@@ -201,7 +252,7 @@ func handle(d miniTicker) {
 	trim(&ph, 200)
 	pricesHist[sym] = ph
 	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
+	emaSlow[sym] = ema(temaSlow[sym], price, 21)
 	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
@@ -217,6 +268,30 @@ func handle(d miniTicker) {
 		vh = append(vh, max(b[len(b)-2][3]-prevVol, 0))
 		trim(&vh, 48)
 		volHist[sym] = vh
+		// Layer 2: track closed bucket into its 30-min slice.
+		closed := b[len(b)-2]
+		closedBk := int64(closed[0])
+		sl := sliceIndex(closedBk * bucketSec)
+		ensureSliceMaps(sym)
+		if sliceBuckets[sym][sl] == 0 {
+			sliceOpen[sym][sl] = closed[1]
+			sliceLow[sym][sl] = closed[1]
+			sliceHigh[sym][sl] = closed[2]
+		} else {
+			if closed[1] < sliceLow[sym][sl] {
+				sliceLow[sym][sl] = closed[1]
+			}
+			if closed[2] > sliceHigh[sym][sl] {
+				sliceHigh[sym][sl] = closed[2]
+			}
+		}
+		sliceBuckets[sym][sl]++
+		sliceVol[sym][sl] += max(closed[3]-prevVol, 0)
+		// flush previous slice if we crossed a boundary
+		prevSl := sliceIndex((closedBk - 1) * bucketSec)
+		if prevSl != sl {
+			closeSliceIfNeeded(sym, prevSl)
+		}
 	}
 	// Layer 1: persist closed bucket only if it passes storage filters.
 	if len(b) >= 2 && passesStorageFilter(sym, b) {

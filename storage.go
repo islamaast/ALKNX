@@ -28,15 +28,16 @@ type BucketRow struct {
 
 // SessionAggRow is a 30-minute aggregated slice inside a session.
 type SessionAggRow struct {
-	Symbol  string
-	Date    string
-	Session string
-	Slice   int
-	Low     float64
-	High    float64
-	Volume  float64
-	Open    float64
-	Close   float64
+	Symbol      string
+	Date        string
+	Session     string
+	Slice       int
+	Low         float64
+	High        float64
+	Volume      float64
+	Open        float64
+	Close       float64
+	BucketCount int
 }
 
 // HeadlineRow is the permanent daily summary per symbol per session.
@@ -89,6 +90,7 @@ func migrate() error {
 			volume REAL NOT NULL,
 			open REAL NOT NULL,
 			close REAL NOT NULL,
+			bucket_count INTEGER NOT NULL,
 			PRIMARY KEY (symbol, date, session, slice)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_aggs_date ON session_aggs(date)`,
@@ -113,6 +115,8 @@ func migrate() error {
 			return err
 		}
 	}
+	// Add bucket_count column to existing session_aggs tables that lack it.
+	_, _ = storeDB.Exec(`ALTER TABLE session_aggs ADD COLUMN bucket_count INTEGER NOT NULL DEFAULT 0`)
 	return nil
 }
 
@@ -136,19 +140,20 @@ func saveBucket(sym string, bk int64, low, high, vol float64) {
 }
 
 // saveSessionAgg persists a 30-minute session slice (layer 2).
-func saveSessionAgg(sym, date, sess string, slice int, low, high, vol, open, close float64) {
+func saveSessionAgg(sym, date, sess string, slice int, low, high, vol, open, close float64, bucketCount int) {
 	if storeDB == nil {
 		return
 	}
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	_, err := storeDB.Exec(
-		`INSERT INTO session_aggs(symbol, date, session, slice, low, high, volume, open, close)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO session_aggs(symbol, date, session, slice, low, high, volume, open, close, bucket_count)
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(symbol, date, session, slice) DO UPDATE SET
 			low=MIN(low, excluded.low), high=MAX(high, excluded.high),
-			volume=excluded.volume, open=excluded.open, close=excluded.close`,
-		sym, date, sess, slice, low, high, vol, open, close,
+			volume=excluded.volume, open=excluded.open, close=excluded.close,
+			bucket_count=excluded.bucket_count`,
+		sym, date, sess, slice, low, high, vol, open, close, bucketCount,
 	)
 	if err != nil {
 		fmt.Print("store agg err: ", err, "\n")
