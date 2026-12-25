@@ -432,14 +432,14 @@ func printSessionRanking() {
 }
 
 func loadHistory() {
-fmt.Print("Loading historical candles...\n")
+	fmt.Print("Loading historical candles...\n")
 	resp, err := http.Get("https://api.binance.com/api/v3/exchangeInfo")
 	if err != nil {
 		fmt.Print("Failed to fetch symbols: ", err, "\n")
 		return
 	}
 	defer resp.Body.Close()
-closePrice, _ := parseFloat(fmt.Sprint(c[4]))
+	b, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Symbols []struct {
 			Symbol               string `json:"symbol"`
@@ -468,12 +468,12 @@ closePrice, _ := parseFloat(fmt.Sprint(c[4]))
 		json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
 		mu.Lock()
 		for _, c := range klines {
-			close, _ := parseFloat(fmt.Sprint(c[4]))
+			closePrice, _ := parseFloat(fmt.Sprint(c[4]))
 			vol, _ := parseFloat(fmt.Sprint(c[5]))
-			pricesHist[sym] = append(pricesHist[sym], close)
+			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(emaFast[sym], close, 9)
-			emaSlow[sym] = ema(emaSlow[sym], close, 21)
+			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
