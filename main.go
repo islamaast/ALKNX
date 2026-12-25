@@ -84,7 +84,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	 mu sync.RWmutex
+	 mu sync.RWMutex
 )
 
 type miniTicker struct {
@@ -439,7 +439,7 @@ func loadHistory() {
 		return
 	}
 	defer resp.Body.Close()
-	_, _ := io.ReadAll(resp.Body)
+closePrice, _ := parseFloat(fmt.Sprint(c[4]))
 	var info struct {
 		Symbols []struct {
 			Symbol               string `json:"symbol"`
@@ -448,7 +448,7 @@ func loadHistory() {
 			IsSpotTradingAllowed bool   `json:"isSpotTradingAllowed"`
 		} `json:"symbols"`
 	}
-	json.NewDecoder(bytes.NewReader(_)).Decode(&info)
+	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
 	symbols := []string{} 
 	for _, s := range info.Symbols {
 		if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
