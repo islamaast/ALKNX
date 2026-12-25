@@ -16,41 +16,41 @@ import (
 )
 
 type Settings struct {
-  VolumeFilterEnabled bool         `json:"volume_filter_enabled"`
-  VolumeMin     float64      `json:"volume_min"`
-  RSIFilterEnabled    bool         `json:"rsi_filter_enabled"`
-  RVOLFilterEnabled   bool         `json:"rvol_filter_enabled"`
-  RVOLMultiplier      float64      `json:"rvol_multiplier"`
-  RVOLByTimeframe     map[string]float64 `json:"rvol_by_timeframe"`
-  Timeframe     string       `json:"timeframe"`
+  VolumeFilterEnabled bool         `json:"volume_filter_enabled"`
+  VolumeMin     float64      `json:"volume_min"`
+  RSIFilterEnabled    bool         `json:"rsi_filter_enabled"`
+  RVOLFilterEnabled   bool         `json:"rvol_filter_enabled"`
+  RVOLMultiplier      float64      `json:"rvol_multiplier"`
+  RVOLByTimeframe     map[string]float64 `json:"rvol_by_timeframe"`
+  Timeframe     string       `json:"timeframe"`
   MinUpBuckets  int    `json:"min_up_buckets"`
-  RSIMin        float64      `json:"rsi_min"`
-  RSIMax        float64      `json:"rsi_max"`
-  SoundAlert    bool         `json:"sound_alert"`
-  MoneyInThreshold    float64      `json:"money_in_threshold"`
+  RSIMin        float64      `json:"rsi_min"`
+  RSIMax        float64      `json:"rsi_max"`
+  SoundAlert    bool         `json:"sound_alert"`
+  MoneyInThreshold    float64      `json:"money_in_threshold"`
 }
 
 var defaults = Settings{
   VolumeFilterEnabled: false,
-  VolumeMin:     10000,
-  RSIFilterEnabled:    false,
-  RVOLFilterEnabled:   false,
-  RVOLMultiplier:      3.0,
+  VolumeMin:     10000,
+  RSIFilterEnabled:    false,
+  RVOLFilterEnabled:   false,
+  RVOLMultiplier:      3.0,
   RVOLByTimeframe: map[string]float64{
     "1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
     "30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
   },
   Timeframe:  "3m",
-  MinUpBuckets:     3,
-  RSIMin:     30,
-  RSIMax:     75,
-  SoundAlert:       true,
+  MinUpBuckets:     3,
+  RSIMin:     30,
+  RSIMax:     75,
+  SoundAlert:       true,
   MoneyInThreshold: 50000,
 }
 
 var (
-  cfg      Settings
-  tfMap    = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}
+  cfg      Settings
+  tfMap    = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}
   windowSec int64
   bucketSec = int64(15)
 
@@ -64,30 +64,30 @@ var (
   }
   maxConnLifetime = 23 * time.Hour
 
-  tickers      = map[string]float64{})
-  volumes      = map[string]float64{})
-  prevVolumes  = map[string]float64{})
-  buckets      = map[string][][4]float64{})
-  pricesHist   = map[string][]float64{})
-  emaFast      = map[string]float64{})
-  emaSlow      = map[string]float64{})
-  macdHist     = map[string][]float64{})
-  volHist      = map[string][]float64{})
-  mu     sync.RWMu
+  tickers      = map[string]float64{})
+  volumes      = map[string]float64{})
+  prevVolumes  = map[string]float64{})
+  buckets      = map[string][][4]float64{})
+  pricesHist   = map[string][]float64{})
+  emaFast      = map[string]float64{})
+  emaSlow      = map[string]float64{})
+  macdHist     = map[string][]float64{})
+  volHist      = map[string][]float64{})
+  mu     sync.RWMu
 )
 
 type miniTicker struct {
-  Symbol      string `json:"s"`
-  Close       string `json:"c"`
+  Symbol      string `json:"s"`
+  Close       string `json:"c"`
   QuoteVolume string `json:"q"`
   High  string `json:"h"`
   Low   string `json:"l"`
   Open  string `json:"o"`
-  BaseVolume  string `json:"v"`
+  BaseVolume  string `json:"v"`
 }
 
 type kline struct {
-  Close  string
+  Close  string
   Volume string
 }
 
@@ -104,7 +104,7 @@ func loadSettings() {
   } else {
     f, _ := os.Create("settings.json")
     enc := json.NewEncoder(f)
-    enc.SetIndent("", "  ")
+    enc.SetIndent("", "  ")
     enc.Encode(defaults)
     f.Close()
   }
@@ -235,7 +235,7 @@ func macdSignal(sym string) (float64, float64) {
 
 type result struct {
   sym, moneyIn string
-  ups    int
+  ups    int
   r, rv, ef, es, vol, p float64
 }
 
@@ -350,10 +350,10 @@ func loadHistory() {
   body, _ := io.ReadAll(resp.Body)
   var info struct {
     Symbols []struct {
-      Symbol        string `json:"symbol"`
-      Status        string `json:"status"`
-      QuoteAsset    string `json:"quoteAsset"`
-      IsSpotTradingAllowed bool  `json:"isSpotTradingAllowed"`
+      Symbol        string `json:"symbol"`
+      Status        string `json:"status"`
+      QuoteAsset    string `json:"quoteAsset"`
+      IsSpotTradingAllowed bool  `json:"isSpotTradingAllowed"`
     } `json:"symbols"`
   }
   json.Unpack(body, &info)
@@ -389,7 +389,7 @@ func loadHistory() {
     mu.Unlock()
     loaded++
     if loaded%50 == 0 {
-      fmt.Print("  loaded ", loaded, "/", len(symbols), "\n")
+      fmt.Print("  loaded ", loaded, "/", len(symbols), "\n")
     }
   }
   fmt.Print("History loaded for ", loaded, " symbols\n")
@@ -436,7 +436,7 @@ func runConn(wsURL string) error {
       }
     }
     analyze()
-         time.Sleep(5 * time.Second)
+         time.Sleep(5 * time.Second)
   }
   return nil
 }
