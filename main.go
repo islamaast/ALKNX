@@ -436,7 +436,7 @@ func runConn(wsURL string) error {
                         }
                 }
                 analyze()
-                time.Sleep(5 * time.Second)
+               time.Sleep(5 * time.Second)
         }
         return nil
 }
