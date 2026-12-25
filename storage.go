@@ -181,7 +181,7 @@ func saveHeadline(h HeadlineRow) {
 
 // cleanupLoop enforces the rolling windows and the free-disk floor.
 func cleanupLoop(stop <-chan struct{}) {
-	ticker := time.NewTicker(6 * time.Hour)
+	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
 		select {
