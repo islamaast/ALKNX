@@ -83,7 +83,7 @@ var (
 	emaSlow     = map[string]float64{} 
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
-	mu          sync.RWMute
+	mu          sync.RWMutx
 )
 
 type miniTicker struct {
