@@ -9,7 +9,6 @@ import (
   "net/url"
   "os"
   "sort"
-  "strings"
   "sync"
   "time"
 
@@ -74,7 +73,7 @@ var (
   emaSlow      = map[string]float64{} 
   macdHist     = map[string][]float64{} 
   volHist      = map[string][]float64{} 
-  mu     sync.RWMu 
+  mu     sync.RWMutex 
 )
 
 type miniTicker struct {
@@ -154,21 +153,27 @@ func handle(d miniTicker) {
   }
   trim(&b, int(windowSec/bucketSec))
   buckets[sym] = b
-  pricesHist[sym] = append(pricesHist[sym], price)
-  trim(&pricesHist[sym], 200)
+  ph := pricesHist[sym]
+  ph = append(ph, price)
+  trim(&ph, 200)
+  pricesHist[sym] = ph
   emaFast[sym] = ema(emaFast[sym], price, 9)
   emaSlow[sym] = ema(emaSlow[sym], price, 21)
   if emaFast[sym] != 0 && emaSlow[sym] != 0 {
-    macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
-    trim(&macdHist[sym], 9)
+    mh := macdHist[sym]
+    mh = append(mh, emaFast[sym]-emaSlow[sym])
+    trim(&mh, 9)
+    macdHist[sym] = mh
   }
   if len(b) >= 2 && b[len(b)-2][0] != float64(bk) {
     prevVol := 0.0
     if len(b) > 2 {
       prevVol = b[len(b)-3][3]
     }
-    volHist[sym] = append(volHist[sym], max(b[len(b)-2][3]-prevVol, 0))
-    trim(&volHist[sym], 48)
+    vh := volHist[sym]
+    vh = append(vh, max(b[len(b)-2][3]-prevVol, 0))
+    trim(&vh, 48)
+    volHist[sym] = vh
   }
 }
 
