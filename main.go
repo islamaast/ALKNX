@@ -92,6 +92,16 @@ var (
 	sliceLow     = map[string]map[int]float64{} 
 	sliceHigh    = map[string]map[int]float64{} 
 	sliceVol     = map[string]map[int]float64{} 
+	// session tracking for layer 3 headlines: per symbol, per session -> open/high/low/close/volume/peak
+	sessOpen       = map[string]map[string]float64{} 
+	sessHigh       = map[string]map[string]float64{} 
+	sessHighTime   = map[string]map[string]int64{} 
+	sessLow        = map[string]map[string]float64{} 
+	sessLowTime    = map[string]map[string]int64{} 
+	sessClose      = map[string]map[string]float64{} 
+	sessVol        = map[string]map[string]float64{} 
+	sessPeakBucket = map[string]map[string]int64{} 
+	sessPeakVol    = map[string]map[string]float64{} 
 	 mu sync.RW Mutex
 )
 
@@ -192,6 +202,21 @@ func ensureSliceMaps(sym string) {
 	}
 }
 
+// ensureSessionMaps initializes per-symbol session maps if missing.
+func ensureSessionMaps(sym string) {
+	if sessOpen[sym] == nil {
+		sessOpen[sym] = map[string]float64{} 
+		sessHigh[sym] = map[string]float64{} 
+		sessHighTime[sym] = map[string]int64{} 
+		sessLow[sym] = map[string]float64{} 
+		sessLowTime[sym] = map[string]int64{} 
+		sessClose[sym] = map[string]float64{} 
+		sessVol[sym] = map[string]float64{} 
+		sessPeakBucket[sym] = map[string]int64{} 
+		sessPeakVol[sym] = map[string]float64{} 
+	}
+}
+
 // closeSliceIfNeeded flushes a completed 30-min slice to layer 2 storage.
 func closeSliceIfNeeded(sym string, prevSlice int) {
 	if sliceBuckets[sym] == nil {
@@ -219,6 +244,37 @@ func closeSliceIfNeeded(sym string, prevSlice int) {
 	delete(sliceLow[sym], prevSlice)
 	delete(sliceHigh[sym], prevSlice)
 	delete(sliceVol[sym], prevSlice)
+}
+
+// closeSessionIfNeeded flushes the completed session headline to layer 3 storage.
+func closeSessionIfNeeded(sym, prevSess string) {
+	if sessOpen[sym] == nil || sessOpen[sym][prevSess] == 0 {
+		return
+	}
+	now := time.Now()
+	h := HeadlineRow{
+		Symbol:     sym,
+		Date:       now.Format("2006-01-02"),
+		Session:    prevSess,
+		Open:       sessOpen[sym][prevSess],
+		High:       sessHigh[sym][prevSess],
+		HighTime:   sessHighTime[sym][prevSess],
+		Low:        sessLow[sym][prevSess],
+		LowTime:    sessLowTime[sym][prevSess],
+		Close:      sessClose[sym][prevSess],
+		Volume:     sessVol[sym][prevSess],
+		PeakBucket: sessPeakBucket[sym][prevSess],
+	}
+	go saveHeadline(h)
+	delete(sessOpen[sym], prevSess)
+	delete(sessHigh[sym], prevSess)
+	delete(sessHighTime[sym], prevSess)
+	delete(sessLow[sym], prevSess)
+	delete(sessLowTime[sym], prevSess)
+	delete(sessClose[sym], prevSess)
+	delete(sessVol[sym], prevSess)
+	delete(sessPeakBucket[sym], prevSess)
+	delete(sessPeakVol[sym], prevSess)
 }
 
 func handle(d miniTicker) {
@@ -292,6 +348,36 @@ func handle(d miniTicker) {
 		if prevSl != sl {
 			closeSliceIfNeeded(sym, prevSl)
 		}
+	}
+	// Layer 3: track session-level OHLC/volume/peak for headlines.
+	sess := sessionOf(time.Now())
+	ensureSessionMaps(sym)
+	prevSess := sessionOf(time.Now().Add(-time.Duration(bucketSec) * time.Second))
+	if prevSess != sess && prevSess != "Quiet" {
+		closeSessionIfNeeded(sym, prevSess)
+	}
+	if sessOpen[sym][sess] == 0 {
+		sessOpen[sym][sess] = price
+		sessHigh[sym][sess] = price
+		sessHighTime[sym][sess] = now
+		sessLow[sym][sess] = price
+		sessLowTime[sym][sess] = now
+	} else {
+		if price > sessHigh[sym][sess] {
+			sessHigh[sym][sess] = price
+			sessHighTime[sym][sess] = now
+		}
+		if price < sessLow[sym][sess] {
+			sessLow[sym][sess] = price
+			sessLowTime[sym][sess] = now
+		}
+	}
+	sessClose[sym][sess] = price
+	sessVol[sym][sess] += max(qv-prevVolumes[sym], 0)
+	bucketVol := max(qv-prevVolumes[sym], 0)
+	if bucketVol > sessPeakVol[sym][sess] {
+		sessPeakVol[sym][sess] = bucketVol
+		sessPeakBucket[sym][sess] = bk
 	}
 	// Layer 1: persist closed bucket only if it passes storage filters.
 	if len(b) >= 2 && passesStorageFilter(sym, b) {
@@ -577,7 +663,7 @@ func loadHistory() {
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
 			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
+			emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
@@ -690,10 +776,14 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else {
-				b, _ := json.Marshal(v)
-				var t miniTicker
-				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-					handle(t)
+				if arr, ok := v["data"].([]interface {}); ok {
+					for _, item := range arr {
+						b, _ := json.Marshal(item)
+						var t miniTicker
+						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+							handle(t)
+						}
+					}
 				}
 			}
 		case []interface{}:
@@ -705,67 +795,36 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 				}
 			}
 		}
-		analyze()
-		printSessionRanking()
-		time.Sleep(5 * time.Second)
 	}
-	return nil
-}
-
-func testBinance() bool {
-	u, _ := url.Parse(exchanges[0].url)
-	c, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
-	if err != nil {
-		return false
-	}
-	c.Close()
-	return true
 }
 
 func main() {
 	loadSettings()
-	if err := openStore("."); err != nil {
-		fmt.Print("storage open failed: ", err, "\n")
-	} else {
-		fmt.Print("SQLite storage ready: market.db\n")
-		stopCleanup := make(chan struct{})
-		defer close(stopCleanup)
-		go cleanupLoop(stopCleanup)
-	}
-	go loadHistory()
-
-	idx := 0
+	stop := make(chan struct{})
+	go cleanupLoop(stop)
+	loadHistory()
+	go func() {
+		ticker := time.NewTicker(time.Duration(windowSec) * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				analyze()
+				printSessionRanking()
+			case <-stop:
+				return
+			}
+		}
+	}()
 	for {
-		if idx >= len(exchanges) {
-			idx = 0
+		for _, ex := range exchanges {
+			err := runConn(ex, stop)
+			if err != nil {
+				fmt.Print(ex.name, " connection error: ", err, ", failover...\n")
+				time.Sleep(2 * time.Second)
+				continue
+			}
 		}
-		ex := exchanges[idx]
-		stop := make(chan struct{})
-
-		// When on a non-Binance exchange, test Binance every 60s
-		if ex.kind != "binance" {
-			go func() {
-				ticker := time.NewTicker(60 * time.Second)
-				defer ticker.Stop()
-				for {
-					select {
-					case <-ticker.C:
-						if testBinance() {
-							fmt.Print("Binance is back online, switching back...\n")
-							close(stop)
-							return
-						}
-					case <-stop:
-						return
-					}
-				}
-			}()
-		}
-
-		err := runConn(ex, stop)
-		if err != nil {
-			fmt.Print("Connection error on ", ex.name, ": ", err, "\n")
-		}
-		idx++
+		time.Sleep(1 * time.Second)
 	}
 }
