@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -645,36 +646,60 @@ func loadHistory() {
 			symbols = append(symbols, s.Symbol)
 		}
 	}
-	loaded := 0
+
+	// Parallel loading: 25 concurrent workers. Each symbol appears in analysis
+	// as soon as its candles finish loading - no waiting for the full batch.
+	sem := make(chan struct{}, 25)
+	var wg sync.WaitGroup
+	var loaded int64
+	total := len(symbols)
+
 	for _, sym := range symbols {
-		u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
-		r, err := http.Get(u)
-		if err != nil {
-			continue
-		}
-		b, _ := io.ReadAll(r.Body)
-		r.Body.Close()
-		var klines [][]interface{} 
-		json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
-		mu.Lock()
-		for _, c := range klines {
-			closePrice, _ := parseFloat(fmt.Sprint(c[4]))
-			vol, _ := parseFloat(fmt.Sprint(c[5]))
-			pricesHist[sym] = append(pricesHist[sym], closePrice)
-			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
-			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
-				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
+		wg.Add(1)
+		go func(sym string) {
+			defer wg.Done()
+			sem <- struct{}{}        // acquire worker slot
+			defer func() { <-sem }() // release worker slot
+
+			u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+			r, err := http.Get(u)
+			if err != nil {
+				return
 			}
-		}
-		mu.Unlock()
-		loaded++
-		if loaded%50 == 0 {
-			fmt.Print("  loaded ", loaded, "/", len(symbols), "\n")
-		}
+			// Retry once on rate limit (HTTP 429)
+			if r.StatusCode == 429 {
+				r.Body.Close()
+				time.Sleep(2 * time.Second)
+				r, err = http.Get(u)
+				if err != nil {
+					return
+				}
+			}
+			b, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			var klines [][]interface{} 
+			json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
+			mu.Lock()
+			for _, c := range klines {
+				closePrice, _ := parseFloat(fmt.Sprint(c[4]))
+				vol, _ := parseFloat(fmt.Sprint(c[5]))
+				pricesHist[sym] = append(pricesHist[sym], closePrice)
+				volHist[sym] = append(volHist[sym], vol)
+				emaFast[sym] = ema(emaFast[sym], closePrice, 9)
+				emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
+				if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+					macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
+				}
+			}
+			mu.Unlock()
+			n := atomic.AddInt64(&loaded, 1)
+			if n%50 == 0 {
+				fmt.Print("  loaded ", n, "/", total, "\n")
+			}
+		}(sym)
 	}
-	fmt.Print("History loaded for ", loaded, " symbols\n")
+	wg.Wait()
+	fmt.Print("History loaded for ", atomic.LoadInt64(&loaded), " symbols\n")
 }
 
 func subscribe(conn *websocket.Conn, ex exchange) {
@@ -776,14 +801,10 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else {
-				if arr, ok := v["data"].([]interface {}); ok {
-					for _, item := range arr {
-						b, _ := json.Marshal(item)
-						var t miniTicker
-						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-							handle(t)
-						}
-					}
+				b, _ := json.Marshal(v)
+				var t miniTicker
+				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+					handle(t)
 				}
 			}
 		case []interface{}:
@@ -795,36 +816,59 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 				}
 			}
 		}
+		analyze()
+		printSessionRanking()
+		time.Sleep(5 * time.Second)
 	}
+	return nil
+}
+
+func testBinance() bool {
+	u, _ := url.Parse(exchanges[0].url)
+	c, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
 }
 
 func main() {
 	loadSettings()
-	stop := make(chan struct{})
-	go cleanupLoop(stop)
-	loadHistory()
-	go func() {
-		ticker := time.NewTicker(time.Duration(windowSec) * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				analyze()
-				printSessionRanking()
-			case <-stop:
-				return
-			}
-		}
-	}()
+	go loadHistory()
+
+	idx := 0
 	for {
-		for _, ex := range exchanges {
-			err := runConn(ex, stop)
-			if err != nil {
-				fmt.Print(ex.name, " connection error: ", err, ", failover...\n")
-				time.Sleep(2 * time.Second)
-				continue
-			}
+		if idx >= len(exchanges) {
+			idx = 0
 		}
-		time.Sleep(1 * time.Second)
+		ex := exchanges[idx]
+		stop := make(chan struct{})
+
+		// When on a non-Binance exchange, test Binance every 60s
+		if ex.kind != "binance" {
+			go func() {
+				ticker := time.NewTicker(60 * time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-ticker.C:
+						if testBinance() {
+							fmt.Print("Binance is back online, switching back...\n")
+							close(stop)
+							return
+						}
+					case <-stop:
+						return
+					}
+				}
+			}()
+		}
+
+		err := runConn(ex, stop)
+		if err != nil {
+			fmt.Print("Connection error on ", ex.name, ": ", err, "\n")
+		}
+		idx++
 	}
 }
