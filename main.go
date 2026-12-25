@@ -17,18 +17,19 @@ import (
 )
 
 type Settings struct {
-	VolumeFilterEnabled bool                   `json:"volume_filter_enabled"`
-	VolumeMin          float64                `json:"volume_min"`
-	RSIFilterEnabled   bool                   `json:"rsi_filter_enabled"`
-	RVOLFilterEnabled  bool                   `json:"rvol_filter_enabled"`
-	RVOLMultiplier     float64                `json:"rvol_multiplier"`
-	RVOLByTimeframe    map[string]float64     `json:"rvol_by_timeframe"`
-	Timeframe          string                 `json:"timeframe"`
-	MinUpBuckets       int                    `json:"min_up_buckets"`
-	RSIMin             float64                `json:"rsi_min"`
-	RSIMax             float64                `json:"rsi_max"`
-	SoundAlert         bool                   `json:"sound_alert"`
-	MoneyInThreshold   float64                `json:"money_in_threshold"`
+	VolumeFilterEnabled bool               `json:"volume_filter_enabled"`
+	VolumeMin          float64            `json:"volume_min"`
+	RSIFilterEnabled   bool               `json:"rsi_filter_enabled"`
+	RVOLFilterEnabled  bool               `json:"rvol_filter_enabled"`
+	RVOLMultiplier     float64            `json:"rvol_multiplier"`
+	RVOLByTimeframe    map[string]float64 `json:"rvol_by_timeframe"`
+	Timeframe          string             `json:"timeframe"`
+	MinUpBuckets       int                `json:"min_up_buckets"`
+	RSIMin             float64            `json:"rsi_min"`
+	RSIMax             float64            `json:"rsi_max"`
+	SoundAlert         bool               `json:"sound_alert"`
+	MoneyInThreshold   float64            `json:"money_in_threshold"`
+	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
 }
 
 var defaults = Settings{
@@ -41,12 +42,13 @@ var defaults = Settings{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
 		"30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
 	},
-	Timeframe:        "3m",
-	MinUpBuckets:     3,
-	RSIMin:           30,
-	RSIMax:           75,
-	SoundAlert:       true,
-	MoneyInThreshold: 50000,
+	Timeframe:          "3m",
+	MinUpBuckets:       3,
+	RSIMin:             30,
+	RSIMax:             75,
+	SoundAlert:         true,
+	MoneyInThreshold:   50000,
+	MinFreeDiskPercent: 20,
 }
 
 type exchange struct {
@@ -84,7 +86,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	 mu sync.RWMutex
+	 mu sync.RWMu
 )
 
 type miniTicker struct {
@@ -118,6 +120,9 @@ func loadSettings() {
 			if _, ok := cfg.RVOLByTimeframe[k]; !ok {
 				cfg.RVOLByTimeframe[k] = v
 			}
+		}
+		if cfg.MinFreeDiskPercent == 0 {
+			cfg.MinFreeDiskPercent = 20
 		}
 	} else {
 		f, _ := os.Create("settings.json")
@@ -193,6 +198,11 @@ func handle(d miniTicker) {
 		vh = append(vh, max(b[len(b)-2][3]-prevVol, 0))
 		trim(&vh, 48)
 		volHist[sym] = vh
+	}
+	// Layer 1: persist every closed bucket to SQLite.
+	if len(b) >= 2 {
+		prev := b[len(b)-2]
+		go saveBucket(sym, int64(prev[0]), prev[1], prev[2], max(prev[3]-prevVol, 0))
 	}
 }
 
@@ -620,6 +630,14 @@ func testBinance() bool {
 
 func main() {
 	loadSettings()
+	if err := openStore("."); err != nil {
+		fmt.Print("storage open failed: ", err, "\n")
+	} else {
+		fmt.Print("SQLite storage ready: market.db\n")
+		stopCleanup := make(chan struct{})
+		defer close(stopCleanup)
+		go cleanupLoop(stopCleanup)
+	}
 	go loadHistory()
 
 	idx := 0
