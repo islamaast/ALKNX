@@ -1,10 +1,28 @@
-}
 
+// activeRVOL returns the RVOL multiplier for the current timeframe (Binance default path).
 func activeRVOL() float64 {
     if v, ok := cfg.RVOLByTimeframe[cfg.Timeframe]; ok {
         return v
     }
     return cfg.RVOLMultiplier
+}
+
+// activeRVOLForExchange returns per-exchange RVOL criteria. OKX and Bybit each get their own.
+func activeRVOLForExchange(kind string) float64 {
+	switch kind {
+	case "okx":
+		if v, ok := cfg.RVOLByTimeframe["okx"]; ok {
+            return v
+        }
+		return 2.5
+	case "bybit":
+		if v, ok := cfg.RVOLByTimeframe["bybit"]; ok {
+            return v
+        }
+		return 2.5
+	default:
+		return activeRVOL()
+	}
 }
 
 func rvol(sym string) float64 {
@@ -23,6 +41,7 @@ func rvol(sym string) float64 {
     return hist[len(hist)-1] / avg
 }
 
+// handle is the Binance path: highest priority, full criteria.
 func handle(t miniTicker) {
     price, err := parseFloat(t.Close)
     if err != nil {
@@ -104,7 +123,89 @@ func handle(t miniTicker) {
     }
 }
 
+// handleOKX is the OKX-specific path with its own criteria (separate from Binance).
 func handleOKX(t okxTicker) {
     price, err := parseFloat(t.Last)
     if err != nil {
         return
+    }
+    vol, _ := parseFloat(t.Vol24h)
+    sym := strings.ReplaceAll(t.InstId, "-", "")
+    // OKX-specific: only USDT pairs, skip if symbol empty
+    if sym == "" || !strings.HasSuffix(sym, "USDT") {
+        return
+    }
+    mu.Lock()
+    defer mu.Unlock()
+    tickers[sym] = price
+    prevVolumes[sym] = volumes[sym]
+    volumes[sym] = vol
+    now := time.Now().Unix()
+    bk := now / bucketSec
+    b := buckets[sym]
+    if len(b) == 0 || int64(b[len(b)-1][0]) != bk {
+        buckets[sym] = append(b, [4]float64{float64(bk), price, price, vol})
+        saveBucket(sym, bk, price, price, vol)
+    } else {
+        last := &buckets[sym][len(buckets[sym])-1]
+        if price < last[1] {
+            last[1] = price
+        }
+        if price > last[2] {
+            last[2] = price
+        }
+        last[3] = vol
+        saveBucket(sym, bk, last[1], last[2], vol)
+    }
+    trim(&buckets[sym], 500)
+    pricesHist[sym] = append(pricesHist[sym], price)
+    trim(&pricesHist[sym], 200)
+    volHist[sym] = append(volHist[sym], vol)
+    trim(&volHist[sym], 200)
+    emaFast[sym] = ema(emaFast[sym], price, 9)
+    emaSlow[sym] = ema(emaSlow[sym], price, 21)
+    if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+        macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
+        trim(&macdHist[sym], 200)
+    }
+    ensureSliceMaps(sym)
+    si := sliceIndex(now)
+    if sliceOpen[sym][si] == 0 {
+        sliceOpen[sym][si] = price
+    }
+    if sliceLow[sym][si] == 0 || price < sliceLow[sym][si] {
+        sliceLow[sym][si] = price
+    }
+    if price > sliceHigh[sym][si] {
+        sliceHigh[sym][si] = price
+    }
+    sliceVol[sym][si] += vol - prevVolumes[sym]
+    if prevVolumes[sym] == 0 {
+        sliceVol[sym][si] = vol
+    }
+    sliceBuckets[sym][si]++
+    ensureSessionMaps(sym)
+    sn := sessionName(now)
+    if sessOpen[sym][sn] == 0 {
+        sessOpen[sym][sn] = price
+        sessLow[sym][sn] = price
+        sessHigh[sym][sn] = price
+    }
+    if price < sessLow[sym][sn] {
+        sessLow[sym][sn] = price
+        sessLowTime[sym][sn] = now
+    }
+    if price > sessHigh[sym][sn] {
+        sessHigh[sym][sn] = price
+        sessHighTime[sym][sn] = now
+    }
+    sessClose[sym][sn] = price
+    sessVol[sym][sn] += vol - prevVolumes[sym]
+    if prevVolumes[sym] == 0 {
+        sessVol[sym][sn] = vol
+    }
+    if vol > sessPeakVol[sym][sn] {
+        sessPeakVol[sym][sn] = vol
+        sessPeakBucket[sym][sn] = bk
+    }
+}
