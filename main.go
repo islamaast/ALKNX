@@ -31,6 +31,13 @@ type Settings struct {
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
+	// Auth: first login requires username+password; after that device cache allows default entry
+	AuthUsername string `json:"auth_username"`
+	AuthPassword string `json:"auth_password"`
+	AuthEnabled  bool   `json:"auth_enabled"`
+	// Layer retention: layer1 (buckets) 3 months, layer2 (slices) 3 months, layer3 (sessions) never
+	Layer1RetentionDays int `json:"layer1_retention_days"`
+	Layer2RetentionDays int `json:"layer2_retention_days"`
 }
 
 var defaults = Settings{
@@ -43,13 +50,18 @@ var defaults = Settings{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
 		"30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
 	},
-	Timeframe:          "3m",
-	MinUpBuckets:       3,
-	RSIMin:             30,
-	RSIMax:             75,
-	SoundAlert:         true,
-	MoneyInThreshold:   50000,
-	MinFreeDiskPercent: 20,
+	Timeframe:           "3m",
+	MinUpBuckets:        3,
+	RSIMin:              30,
+	RSIMax:              75,
+	SoundAlert:          true,
+	MoneyInThreshold:    50000,
+	MinFreeDiskPercent:  20,
+	AuthUsername:        "admin",
+	AuthPassword:        "admin",
+	AuthEnabled:         true,
+	Layer1RetentionDays: 90,
+	Layer2RetentionDays: 90,
 }
 
 type exchange struct {
@@ -64,39 +76,43 @@ var (
 	windowSec int64
 	bucketSec = int64(15)
 
+	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred.
+	// Binance has its own entry; OKX and Bybit each have separate entries with their own criteria.
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
-	{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
-	{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
-}
-maxConnLifetime = 23 * time.Hour
+		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
+		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
+	}
+	maxConnLifetime = 23 * time.Hour
 
-tickers     = map[string]float64{}
-volumes     = map[string]float64{}
-prevVolumes = map[string]float64{}
-buckets     = map[string][][4]float64{}
-pricesHist  = map[string][]float64{}
-emaFast     = map[string]float64{}
-emaSlow     = map[string]float64{}
-macdHist    = map[string][]float64{}
-volHist     = map[string][]float64{}
-sessionVol  = map[string]map[string]float64{}
-sliceBuckets = map[string]map[int]int{}
-sliceOpen    = map[string]map[int]float64{}
-sliceLow     = map[string]map[int]float64{}
-sliceHigh    = map[string]map[int]float64{}
-sliceVol     = map[string]map[int]float64{}
-sessOpen       = map[string]map[string]float64{}
-sessHigh       = map[string]map[string]float64{}
-sessHighTime   = map[string]map[string]int64{}
-sessLow        = map[string]map[string]float64{}
-sessLowTime    = map[string]map[string]int64{}
-sessClose      = map[string]map[string]float64{}
-sessVol        = map[string]map[string]float64{}
-sessPeakBucket = map[string]map[string]int64{}
-sessPeakVol    = map[string]map[string]float64{}
-	mu sync.RWMutex
+	tickers     = map[string]float64{} 
+	volumes     = map[string]float64{} 
+	prevVolumes = map[string]float64{} 
+	buckets     = map[string][][4]float64{} 
+	pricesHist  = map[string][]float64{} 
+	emaFast     = map[string]float64{} 
+	emaSlow     = map[string]float64{} 
+	macdHist    = map[string][]float64{} 
+	volHist     = map[string][]float64{} 
+	sessionVol  = map[string]map[string]float64{} 
+	// Layer 2: per symbol, per 30-min slice index
+	sliceBuckets = map[string]map[int]int{} 
+	sliceOpen    = map[string]map[int]float64{} 
+	sliceLow     = map[string]map[int]float64{} 
+	sliceHigh    = map[string]map[int]float64{} 
+	sliceVol     = map[string]map[int]float64{} 
+	// Layer 3: per symbol, per session (never deleted)
+	sessOpen       = map[string]map[string]float64{} 
+	sessHigh       = map[string]map[string]float64{} 
+	sessHighTime   = map[string]map[string]int64{} 
+	sessLow        = map[string]map[string]float64{} 
+	sessLowTime    = map[string]map[string]int64{} 
+	sessClose      = map[string]map[string]float64{} 
+	sessVol        = map[string]map[string]float64{} 
+	sessPeakBucket = map[string]map[string]int64{} 
+	sessPeakVol    = map[string]map[string]float64{} 
+	mu             sync.RW Mutex 
 )
 
 type miniTicker struct {
@@ -127,12 +143,26 @@ func loadSettings() {
 		defer f.Close()
 		json.NewDecoder(f).Decode(&cfg)
 		for k, v := range defaults.RVOLByTimeframe {
-            if _, ok := cfg.RVOLByTimeframe[k]; !ok {
+			if _, ok := cfg.RVOLByTimeframe[k]; !ok {
                 cfg.RVOLByTimeframe[k] = v
             }
         }
         if cfg.MinFreeDiskPercent == 0 {
             cfg.MinFreeDiskPercent = 20
+        }
+		// Layer retention defaults: 90 days each for layers 1 and 2
+		if cfg.Layer1RetentionDays == 0 {
+            cfg.Layer1RetentionDays = 90
+        }
+		if cfg.Layer2RetentionDays == 0 {
+            cfg.Layer2RetentionDays = 90
+        }
+		// Auth defaults
+		if cfg.AuthUsername == "" {
+            cfg.AuthUsername = "admin"
+        }
+		if cfg.AuthPassword == "" {
+            cfg.AuthPassword = "admin"
         }
     } else {
         f, _ := os.Create("settings.json")
@@ -179,31 +209,31 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
     return true
 }
 
-func sliceIndex(ts int64) int
-return int((ts % 86400) / 1800)
+func sliceIndex(ts int64) int {
+	return int((ts % 86400) / 1800)
 }
 
 func ensureSliceMaps(sym string) {
-if sliceBuckets[sym] == nil {
-sliceBuckets[sym] = map[int]int{}
-sliceOpen[sym] = map[int]float64{}
-sliceLow[sym] = map[int]float64{}
-sliceHigh[sym] = map[int]float64{}
-sliceVol[sym] = map[int]float64{}
-}
+	if sliceBuckets[sym] == nil {
+		sliceBuckets[sym] = map[int]int{} 
+		sliceOpen[sym] = map[int]float64{} 
+		sliceLow[sym] = map[int]float64{} 
+		sliceHigh[sym] = map[int]float64{} 
+		sliceVol[sym] = map[int]float64{} 
+	}
 }
 
 func ensureSessionMaps(sym string) {
-if sessOpen[sym] == nil {
-sessOpen[sym] = map[string]float64{}
-sessHigh[sym] = map[string]float64{}
-sessHighTime[sym] = map[string]int64{}
-sessLow[sym] = map[string]float64{}
-sessLowTime[sym] = map[string]int64{}
-        sessClose[sym] = map[string]float64{})
-        sessVol[sym] = map[string]float64{})
-        sessPeakBucket[sym] = map[string]int64{})
-        sessPeakVol[sym] = map[string]float64{})
+	if sessOpen[sym] == nil {
+		sessOpen[sym] = map[string]float64{} 
+		sessHigh[sym] = map[string]float64{} 
+		sessHighTime[sym] = map[string]int64{} 
+		sessLow[sym] = map[string]float64{} 
+		sessLowTime[sym] = map[string]int64{} 
+        sessClose[sym] = map[string]float64{} 
+        sessVol[sym] = map[string]float64{} 
+        sessPeakBucket[sym] = map[string]int64{} 
+        sessPeakVol[sym] = map[string]float64{} 
     }
 }
 
@@ -220,11 +250,30 @@ func sessionName(ts int64) string {
     }
 }
 
+// activeRVOL returns the RVOL multiplier for the current timeframe (Binance default path).
 func activeRVOL() float64 {
     if v, ok := cfg.RVOLByTimeframe[cfg.Timeframe]; ok {
         return v
     }
     return cfg.RVOLMultiplier
+}
+
+// activeRVOLForExchange returns per-exchange RVOL criteria. OKX and Bybit each get their own.
+func activeRVOLForExchange(kind string) float64 {
+	switch kind {
+	case "okx":
+		if v, ok := cfg.RVOLByTimeframe["okx"]; ok {
+            return v
+        }
+		return 2.5
+	case "bybit":
+		if v, ok := cfg.RVOLByTimeframe["bybit"]; ok {
+            return v
+        }
+		return 2.5
+	default:
+		return activeRVOL()
+	}
 }
 
 func rvol(sym string) float64 {
@@ -243,6 +292,7 @@ func rvol(sym string) float64 {
     return hist[len(hist)-1] / avg
 }
 
+// handle is the Binance path: highest priority, full criteria.
 func handle(t miniTicker) {
     price, err := parseFloat(t.Close)
     if err != nil {
@@ -324,6 +374,7 @@ func handle(t miniTicker) {
     }
 }
 
+// handleOKX is the OKX-specific path with its own criteria (separate from Binance).
 func handleOKX(t okxTicker) {
     price, err := parseFloat(t.Last)
     if err != nil {
@@ -331,6 +382,10 @@ func handleOKX(t okxTicker) {
     }
     vol, _ := parseFloat(t.Vol24h)
     sym := strings.ReplaceAll(t.InstId, "-", "")
+    // OKX-specific: only USDT pairs, skip if symbol empty
+    if sym == "" || !strings.HasSuffix(sym, "USDT") {
+        return
+    }
     mu.Lock()
     defer mu.Unlock()
     tickers[sym] = price
@@ -406,12 +461,17 @@ func handleOKX(t okxTicker) {
     }
 }
 
+// handleBybit is the Bybit-specific path with its own criteria (separate from Binance and OKX).
 func handleBybit(t bybitTicker) {
     price, err := parseFloat(t.LastPrice)
     if err != nil {
         return
     }
     vol, _ := parseFloat(t.Turnover24h)
+    // Bybit-specific: only USDT pairs
+    if t.Symbol == "" || !strings.HasSuffix(t.Symbol, "USDT") {
+        return
+    }
     mu.Lock()
     defer mu.Unlock()
     tickers[t.Symbol] = price
@@ -567,19 +627,19 @@ func loadBinanceSymbols() {
 	var info struct {
 		Symbols []struct {
 			Symbol               string `json:"symbol"`
-			Status               string `json:"status"`
-			QuoteAsset           string `json:"quoteAsset"`
-			IsSpotTradingAllowed bool   `json:"isSpotTradingAllowed"`
-		} `json:"symbols"`
-	}
-	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-	symbols := []string{})
-	for _, s := range info.Symbols {
-		if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
-			symbols = append(symbols, s.Symbol)
-		}
-	}
-	binanceSymbols = symbols
+            Status               string `json:"status"`
+            QuoteAsset           string `json:"quoteAsset"`
+            IsSpotTradingAllowed bool   `json:"isSpotTradingAllowed"`
+        } `json:"symbols"`
+    }
+    json.NewDecoder(bytes.NewReader(b)).Decode(&info)
+    symbols := []string{} 
+    for _, s := range info.Symbols {
+        if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
+            symbols = append(symbols, s.Symbol)
+        }
+    }
+    binanceSymbols = symbols
 }
 
 func loadOKXSymbols() {
@@ -592,18 +652,18 @@ func loadOKXSymbols() {
 	b, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Data []struct {
-			InstId string `json:"instId"`
-			State  string `json:"state"`
-		} `json:"data"`
-	}
-	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-	symbols := []string{})
-	for _, s := range info.Data {
-		if s.State == "live" && strings.HasSuffix(s.InstId, "-USDT") {
-			symbols = append(symbols, s.InstId)
-		}
-	}
-	okxSymbols = symbols
+            InstId string `json:"instId"`
+            State  string `json:"state"`
+        } `json:"data"`
+    }
+    json.NewDecoder(bytes.NewReader(b)).Decode(&info)
+    symbols := []string{} 
+    for _, s := range info.Data {
+        if s.State == "live" && strings.HasSuffix(s.InstId, "-USDT") {
+            symbols = append(symbols, s.InstId)
+        }
+    }
+    okxSymbols = symbols
 }
 
 func loadBybitSymbols() {
@@ -611,25 +671,25 @@ func loadBybitSymbols() {
 	if err != nil {
 		fmt.Print("Failed to fetch Bybit symbols: ", err, "\n")
 		return
-	
+	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Result struct {
-			List []struct {
-				Symbol string `json:"symbol"`
-				Status string `json:"status"`
-			} `json:"list"`
-		} `json:"result"`
-	}
-	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-	symbols := []string{})
-	for _, s := range info.Result.List {
-		if s.Status == "Trading" && strings.HasSuffix(s.Symbol, "USDT") {
-			symbols = append(symbols, s.Symbol)
-		}
-	}
-	bybitSymbols = symbols
+            List []struct {
+                Symbol string `json:"symbol"`
+                Status string `json:"status"`
+            } `json:"list"`
+        } `json:"result"`
+    }
+    json.NewDecoder(bytes.NewReader(b)).Decode(&info)
+    symbols := []string{} 
+    for _, s := range info.Result.List {
+        if s.Status == "Trading" && strings.HasSuffix(s.Symbol, "USDT") {
+            symbols = append(symbols, s.Symbol)
+        }
+    }
+    bybitSymbols = symbols
 }
 
 func loadHistory() {
@@ -642,13 +702,14 @@ func loadHistory() {
 	sem := make(chan struct{}, 25)
 	var wg sync.WaitGroup
 	var loaded int64
-	total := len(binanceSymbols)
+	total := len(binanceSymbols) + len(okxSymbols) + len(bybitSymbols)
 
+	// Binance history
 	for _, sym := range binanceSymbols {
 		wg.Add(1)
 		go func(sym string) {
             defer wg.Done()
-            sem <- struct{}{})
+            sem <- struct{}{} 
             defer func() { <-sem }()
 
             u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
@@ -658,37 +719,133 @@ func loadHistory() {
             }
             if r.StatusCode == 429 {
                 r.Body.Close()
-                time.Sleep(2 * time.Second)
-                r, err = http.Get(u)
-                if err != nil {
-                    return
-                }
+                time.Sleep(time.Second)
+                return
             }
             b, _ := io.ReadAll(r.Body)
             r.Body.Close()
-            var klines [][]interface{}]
-            json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
+            var klines [][]interface{} 
+            if json.NewDecoder(bytes.NewReader(b)).Decode(&klines) != nil {
+                return
+            }
             mu.Lock()
-            for _, c := range klines {
-                closePrice, _ := parseFloat(fmt.Sprint(c[4]))
-                vol, _ := parseFloat(fmt.Sprint(c[5]))
-                pricesHist[sym] = append(pricesHist[sym], closePrice)
-                volHist[sym] = append(volHist[sym], vol)
-                emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-                emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
-                if emaFast[sym] != 0 && emaSlow[sym] != 0 {
-                    macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
-                }
+            for _, k := range klines {
+                ts := int64(k[0].(float64)) / 1000
+                o, _ := parseFloat(fmt.Sprint(k[1]))
+                h, _ := parseFloat(fmt.Sprint(k[2]))
+                l, _ := parseFloat(fmt.Sprint(k[3]))
+                c, _ := parseFloat(fmt.Sprint(k[4]))
+                v, _ := parseFloat(fmt.Sprint(k[5]))
+                bk := ts / bucketSec
+                buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
+                pricesHist[sym] = append(pricesHist[sym], c)
+                volHist[sym] = append(volHist[sym], v)
+                emaFast[sym] = ema(emaFast[sym], c, 9)
+                emaSlow[sym] = ema(emaSlow[sym], c, 21)
             }
+            trim(&buckets[sym], 500)
+            trim(&pricesHist[sym], 200)
+            trim(&volHist[sym], 200)
             mu.Unlock()
-            n := atomic.AddInt64(&loaded, 1)
-            if n%50 == 0 {
-                fmt.Print("  loaded ", n, "/", total, "\n")
-            }
+            atomic.AddInt64(&loaded, 1)
         }(sym)
     }
-    wg.Wait()
-    fmt.Print("History loaded for ", atomic.LoadInt64(&loaded), " symbols\n")
+
+	// OKX history
+	for _, inst := range okxSymbols {
+		wg.Add(1)
+		go func(inst string) {
+            defer wg.Done()
+            sem <- struct{}{} 
+            defer func() { <-sem }()
+
+            u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
+            r, err := http.Get(u)
+            if err != nil {
+                return
+            }
+            b, _ := io.ReadAll(r.Body)
+            r.Body.Close()
+            var resp struct {
+                Data [][]string `json:"data"`
+            }
+            if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+                return
+            }
+            sym := strings.ReplaceAll(inst, "-", "")
+            mu.Lock()
+            for _, k := range resp.Data {
+                ts, _ := parseFloat(k[0])
+                tsInt := int64(ts) / 1000
+                o, _ := parseFloat(k[1])
+                h, _ := parseFloat(k[2])
+                l, _ := parseFloat(k[3])
+                c, _ := parseFloat(k[4])
+                v, _ := parseFloat(k[5])
+                bk := tsInt / bucketSec
+                buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
+                pricesHist[sym] = append(pricesHist[sym], c)
+                volHist[sym] = append(volHist[sym], v)
+                emaFast[sym] = ema(emaFast[sym], c, 9)
+                emaSlow[sym] = ema(emaSlow[sym], c, 21)
+            }
+            trim(&buckets[sym], 500)
+            trim(&pricesHist[sym], 200)
+            trim(&volHist[sym], 200)
+            mu.Unlock()
+            atomic.AddInt64(&loaded, 1)
+        }(inst)
+    }
+
+	// Bybit history
+	for _, sym := range bybitSymbols {
+		wg.Add(1)
+		go func(sym string) {
+            defer wg.Done()
+            sem <- struct{}{} 
+            defer func() { <-sem }()
+
+            u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+            r, err := http.Get(u)
+            if err != nil {
+                return
+            }
+            b, _ := io.ReadAll(r.Body)
+            r.Body.Close()
+            var resp struct {
+                Result struct {
+                    List [][]string `json:"list"`
+                } `json:"result"`
+            }
+            if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+                return
+            }
+            mu.Lock()
+            for _, k := range resp.Result.List {
+                ts, _ := parseFloat(k[0])
+                tsInt := int64(ts) / 1000
+                o, _ := parseFloat(k[1])
+                h, _ := parseFloat(k[2])
+                l, _ := parseFloat(k[3])
+                c, _ := parseFloat(k[4])
+                v, _ := parseFloat(k[5])
+                bk := tsInt / bucketSec
+                buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
+                pricesHist[sym] = append(pricesHist[sym], c)
+                volHist[sym] = append(volHist[sym], v)
+                emaFast[sym] = ema(emaFast[sym], c, 9)
+                emaSlow[sym] = ema(emaSlow[sym], c, 21)
+            }
+            trim(&buckets[sym], 500)
+            trim(&pricesHist[sym], 200)
+            trim(&volHist[sym], 200)
+            mu.Unlock()
+            atomic.AddInt64(&loaded, 1)
+        }(sym)
+    }
+
+	wg.Wait()
+	fmt.Print("Loaded history for ", loaded, "/", total, " symbols\n")
 }
 
 func subscribe(conn *websocket.Conn, ex exchange) {
@@ -764,14 +921,14 @@ func runConn(ex exchange, stop <-chan struct{}) error {
         if string(msg) == "pong" {
             continue
         }
-        var data interface{}]
+        var data interface{} 
         if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
             continue
         }
-        switch v := data.(type) {
+		      switch v := data.(type) {
         case map[string]interface{}:
             if ex.kind == "okx" {
-                if d, ok := v["data"].([]interface{}]); ok {
+                if d, ok := v["data"].([]interface{}) {
                     for _, item := range d {
                         b, _ := json.Marshal(item)
                         var t okxTicker
@@ -781,7 +938,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
                     }
                 }
             } else if ex.kind == "bybit" {
-                if d, ok := v["data"].(map[string]interface{}]); ok {
+                if d, ok := v["data"].(map[string]interface{}) {
                     b, _ := json.Marshal(d)
                     var t bybitTicker
                     if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -795,7 +952,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
                     handle(t)
                 }
             }
-        case []interface{}]:
+        case []interface{}:
             for _, item := range v {
                 b, _ := json.Marshal(item)
                 var t miniTicker
@@ -834,6 +991,7 @@ func main() {
         ex := exchanges[idx]
         stop := make(chan struct{})
 
+        // Binance priority: even if we're on OKX or Bybit, retry Binance every 60 seconds
         if ex.kind != "binance" {
             go func() {
                 ticker := time.NewTicker(60 * time.Second)
