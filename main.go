@@ -321,7 +321,8 @@ func handle(t miniTicker) {
         last[3] = vol
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
-    trim(&buckets[t.Symbol], 500)
+    b := buckets[t.Symbol]
+last := &b[len(b)-1]
     pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
     trim(&pricesHist[t.Symbol], 200)
     volHist[t.Symbol] = append(volHist[t.Symbol], vol)
@@ -408,16 +409,24 @@ func handleOKX(t okxTicker) {
         last[3] = vol
         saveBucket(sym, bk, last[1], last[2], vol)
     }
-    trim(&buckets[sym], 500)
+    b := buckets[sym]
+trim(&b, 500)
+buckets[sym] = b
     pricesHist[sym] = append(pricesHist[sym], price)
-    trim(&pricesHist[sym], 200)
+    ph := pricesHist[sym]
+trim(&ph, 200)
+pricesHist[sym] = ph
     volHist[sym] = append(volHist[sym], vol)
-    trim(&volHist[sym], 200)
+    vh := volHist[sym]
+trim(&vh, 200)
+volHist[sym] = vh
     emaFast[sym] = ema(emaFast[sym], price, 9)
     emaSlow[sym] = ema(emaSlow[sym], price, 21)
     if emaFast[sym] != 0 && emaSlow[sym] != 0 {
         macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
-        trim(&macdHist[sym], 200)
+         mh := macdHist[sym]
+trim(&mh, 200)
+macdHist[sym] = mh
     }
     ensureSliceMaps(sym)
     si := sliceIndex(now)
