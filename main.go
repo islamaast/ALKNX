@@ -1099,6 +1099,8 @@ if vol > sessPeakVol[sym][sn] {
 }
 
 // cleanupLoop enforces the rolling windows and the free-disk floor.
+// cleanupLoop enforces the rolling windows and the free-disk floor.
+// cleanupLoop enforces the rolling windows and the free-disk floor.
 func cleanupLoop(stop <-chan struct{}) {
 ticker := time.NewTicker(24 * time.Hour)
 defer ticker.Stop()
