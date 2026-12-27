@@ -1,5 +1,4 @@
-
-  }
+ }
     vol, _ := parseFloat(t.Vol24h)
     sym := strings.ReplaceAll(t.InstId, "-", "")
     mu.Lock()
