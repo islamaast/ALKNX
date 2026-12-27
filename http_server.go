@@ -15,8 +15,8 @@ type candle struct {
 }
 
 const (
-	authUser = "captainfarag7@gmail.com"
-	authPass = "hgji"
+	authUser = "Captainfarag7@gmail.com"
+	authPass = "Hggihgpht/01002693887"
 )
 
 func init() {
