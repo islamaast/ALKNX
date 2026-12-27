@@ -13,7 +13,7 @@ import (
 
 var (
 	storeDB *sql.DB
-	storeMu sync.RWMutex
+	storeMu sync.RWMute
 )
 
 // BucketRow is one 15-second bucket persisted to disk.
@@ -202,11 +202,11 @@ func enforceRetention() {
 	if storeDB == nil {
 		return
 	}
-	// Layer 1: buckets older than 30 days.
-	cut1 := time.Now().Add(-30 * 24 * time.Hour).Unix()
+	// Layer 1: buckets older than 90 days (3 months).
+	cut1 := time.Now().Add(-90 * 24 * time.Hour).Unix()
 	storeMu.Lock()
 	storeDB.Exec(`DELETE FROM buckets WHERE ts < ?`, cut1)
-	// Layer 2: aggregates older than 90 days.
+	// Layer 2: aggregates older than 90 days (3 months).
 	cut2 := time.Now().Add(-90 * 24 * time.Hour).Format("2006-01-02")
 	storeDB.Exec(`DELETE FROM session_aggs WHERE date < ?`, cut2)
 	storeMu.Unlock()
