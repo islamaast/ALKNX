@@ -1,0 +1,1 @@
+tickers     = map[string]float64{}
