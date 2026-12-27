@@ -72,5 +72,5 @@ var (
 	}
 	maxConnLifetime = 23 * time.Hour
 
-	tickers     = map[string]float64{}}
+	tickers     = map[string]float64{}
 	volumes     = map[string]float64{}
