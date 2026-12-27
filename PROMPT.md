@@ -1,38 +1,38 @@
-# برومبت التنفيذ — تكامل جيميني + إل إس تي إم / بروفيت (بالتوازي)
+# Execution Prompt — Gemini + LSTM/Prophet Integration (Parallel)
 
-انسخ البرومبت ده وحطه في جلسة الكود على الريبو:
+Paste this prompt into your coding session on this repo:
 
 ---
 
-## السياق
-سكريبنر سكانر باينانس مكتوب بجولا (main.go). السيرفر بيستقبل تيكات من بينانس وأو كيه إكس، بيحسب مؤشرات (RSI, RVOL, Volume, MACD, Price Change) على فريمات مختارة، وبيبعت النتائج عبر WebSocket للموبايل. الفلاتر بتحدد العملات الظاهرة في الجدول.
+## Context
+A Binance scalper scanner written in Go (main.go). The server receives ticks from Binance and OKX, computes indicators (RSI, RVOL, Volume, MACD, Price Change) on chosen timeframes, and pushes results via WebSocket to the mobile app. Filters determine which coins appear in the table.
 
-## المطلوب — طبقتين بالتوازي من السيرفر
+## Task — Two Layers in Parallel from the Server
 
-### 1) طبقة جيميني (Gemini API)
-- المفتاح من متغير البيئة GEMINI_API_KEY (من ملف .env) — ممنوع كتابته في الكود.
-- استخدم موديل gemini-2.5-flash عبر Google AI Studio API.
-- لما عملات تعدي الفلاتر (حد أقصى 10)، ابعت لجيميني: الرمز، آخر 4-5 شمعات على فريم الفلاتر (سعر افتتاح، إغلاق، أعلى، أقل، فوليوم)، المؤشرات المحسوبة، والفريم المستخدم.
-- البرومبت يطلب: مقارنة بين العملات وإرجاع أنهيها أقوى إشارة صعودية قريبة، مع درجة ثقة من 0 لـ 100 لكل عملة.
-- الإخراج بصيغة JSON ثابتة (schema) — اسم العملة + درجة الثقة + سبب مختصر.
-- تجاهل توصية جيميني لأي عملة عمرها أقل من أسبوع (ميمي كوين) — علّمها "غير موثوقة".
+### 1) Gemini Layer (Gemini API)
+- API key from environment variable GEMINI_API_KEY (from a .env file) — never hardcode it.
+- Use model gemini-2.5-flash via Google AI Studio API.
+- When up to 10 coins pass the filters, send Gemini: symbol, last 4-5 candles on the filter timeframe (open, close, high, low, volume), computed indicators, and the timeframe used.
+- Prompt asks: compare the coins and return which has the strongest near-term bullish signal, with a confidence score 0-100 per coin.
+- Output as strict JSON (schema): coin name + confidence score + short reason.
+- Ignore Gemini's recommendation for any coin younger than one week (memecoin) — mark it "unreliable".
 
-### 2) طبقة إل إس تي إم / بروفيت (Time Series)
-- موديل تنبؤ سلاسل زمنية متدرب على هيستوري الأسعار والفوليوم والمؤشرات من قاعدة البيانات.
-- بيتنبأ على نفس فريم الفلاتر — آخر 4-5 شمعات.
-- بيرجع درجة ثقة محسوبة من 0 لـ 100 لكل عملة من الداتا الفعلية.
+### 2) LSTM / Prophet Layer (Time Series)
+- A time-series forecasting model trained on price, volume, and indicator history from the database.
+- Forecasts on the same filter timeframe — last 4-5 candles.
+- Returns a confidence score 0-100 per coin computed from actual data.
 
-### 3) التكامل في الواجهة
-- السيرفر يبعت الطبقتين بالتوازي (goroutines) ويعمل merge للنتيجة.
-- أضف عمودين في جدول الفرص بعد عمود الموني إن: "توصية جيميني" (درجة الثقة) و"توصية إل إس تي إم/بروفيت" (درجة الثقة).
-- التحديث لحظي عبر نفس WebSocket بتاع الفلاتر.
-- لو استدعاء جيميني فشل أو عدّى المهلة، العمود يظهر "غير متاح" من غير ما يوقف باقي النظام.
+### 3) UI Integration
+- The server calls both layers in parallel (goroutines) and merges results.
+- Add two columns to the opportunities table after the money-in column: "Gemini Recommendation" (confidence) and "LSTM/Prophet Recommendation" (confidence).
+- Live updates through the same filters WebSocket.
+- If the Gemini call fails or times out, show "unavailable" in that column without stopping the rest of the system.
 
-## ملاحظات
-إنت سكالبير — الهدف الارتفاع الوقتي خلال ساعة لثلاث ساعات، مش ترند أسابيع. متبعتش فريمات أكبر كأساس، الفريم الصغير هو الأساس مع إمكانية إضافة فريم أكبر كسياق إضافي فقط.
+## Notes
+You are a scalper — the target is a short-term move within one to three hours, not a weeks-long trend. Do not send larger timeframes as the base; the small timeframe is the base, with an optional larger timeframe added only as extra context.
 
-## رابط جيميني API Key
-- الموقع المباشر: https://aistudio.google.com/apikey
-- سجلي دخول بحساب جوجل
-- اضغطي Create API Key واسميه واختر المشروع
-- انسخي المفتاح وحفظيه في ملف .env — ده اللي هيتكتب في إعدادات السيرفر
+## Gemini API Key
+- Direct URL: https://aistudio.google.com/apikey
+- Sign in with Google account
+- Click Create API Key, name it, choose project
+- Copy the key and save it in a .env file — this is what gets wired into server settings
