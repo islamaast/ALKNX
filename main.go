@@ -179,7 +179,7 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
     return true
 }
 
-func sliceIndex(ts int64) int {
+func sliceIndex(ts int64) int 
     return int((ts % 86400) / 1800)
 }
 
@@ -197,7 +197,7 @@ func ensureSessionMaps(sym string) {
     if sessOpen[sym] == nil {
         sessOpen[sym] = map[string]float64{})
         sessHigh[sym] = map[string]float64{})
-        sessHighTime[sym] = map[string]int64{})
+        sessHighTime[sym] = map[string]int64{}
         sessLow[sym] = map[string]float64{})
         sessLowTime[sym] = map[string]int64{})
         sessClose[sym] = map[string]float64{})
@@ -611,7 +611,7 @@ func loadBybitSymbols() {
 	if err != nil {
 		fmt.Print("Failed to fetch Bybit symbols: ", err, "\n")
 		return
-	}
+	
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	var info struct {
