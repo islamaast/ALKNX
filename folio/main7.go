@@ -1,35 +1,3 @@
-      time.Sleep(2 * time.Second)
-                r, err = http.Get(u)
-                if err != nil {
-                    return
-                }
-            }
-            b, _ := io.ReadAll(r.Body)
-            r.Body.Close()
-            var klines [][]interface{}]
-            json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
-            mu.Lock()
-            for _, c := range klines {
-                closePrice, _ := parseFloat(fmt.Sprint(c[4]))
-                vol, _ := parseFloat(fmt.Sprint(c[5]))
-                pricesHist[sym] = append(pricesHist[sym], closePrice)
-                volHist[sym] = append(volHist[sym], vol)
-                emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-                emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
-                if emaFast[sym] != 0 && emaSlow[sym] != 0 {
-                    macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
-                }
-            }
-            mu.Unlock()
-            n := atomic.AddInt64(&loaded, 1)
-            if n%50 == 0 {
-                fmt.Print("  loaded ", n, "/", total, "\n")
-            }
-        }(sym)
-    }
-    wg.Wait()
-    fmt.Print("History loaded for ", atomic.LoadInt64(&loaded), " symbols\n")
-}
 
 func subscribe(conn *websocket.Conn, ex exchange) {
 	if ex.kind == "okx" {
