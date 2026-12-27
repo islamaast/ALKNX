@@ -112,7 +112,7 @@ var (
 	sessVol        = map[string]map[string]float64{} 
 	sessPeakBucket = map[string]map[string]int64{} 
 	sessPeakVol    = map[string]map[string]float64{} 
-	mu             sync.RW Mutex 
+	mu             sync.RWMutex 
 )
 
 type miniTicker struct {
