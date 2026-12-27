@@ -14,11 +14,6 @@ type candle struct {
 	Volume float64 `json:"volume"`
 }
 
-const (
-	authUser = "Captainfarag7@gmail.com"
-	authPass = "Hggihgpht/01002693887"
-)
-
 func init() {
 	http.HandleFunc("/buckets", basicAuth(handleBuckets))
 	go http.ListenAndServe(":8080", nil)
@@ -27,7 +22,7 @@ func init() {
 func basicAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, pass, ok := r.BasicAuth()
-		if !ok || user != authUser || pass != authPass {
+		if !ok || user != cfg.AuthUsername || pass != cfg.AuthPassword {
 			w.Header().Set("WWW-Authenticate", `Basic realm="restricted"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
