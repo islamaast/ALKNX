@@ -23,7 +23,7 @@ func loadBinanceSymbols() {
         } `json:"symbols"`
     }
     json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-    symbols := []string{})
+    symbols := []string{} 
     for _, s := range info.Symbols {
         if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
             symbols = append(symbols, s.Symbol)
@@ -47,7 +47,7 @@ func loadOKXSymbols() {
         } `json:"data"`
     }
     json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-    symbols := []string{}))
+    symbols := []string{} 
     for _, s := range info.Data {
         if s.State == "live" && strings.HasSuffix(s.InstId, "-USDT") {
             symbols = append(symbols, s.InstId)
@@ -73,7 +73,7 @@ func loadBybitSymbols() {
         } `json:"result"`
     }
     json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-    symbols := []string{}))
+    symbols := []string{} 
     for _, s := range info.Result.List {
         if s.Status == "Trading" && strings.HasSuffix(s.Symbol, "USDT") {
             symbols = append(symbols, s.Symbol)
@@ -99,7 +99,7 @@ func loadHistory() {
 		wg.Add(1)
 		go func(sym string) {
             defer wg.Done()
-            sem <- struct{}{})
+            sem <- struct{}{} 
             defer func() { <-sem }()
 
             u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
@@ -114,7 +114,7 @@ func loadHistory() {
             }
             b, _ := io.ReadAll(r.Body)
             r.Body.Close()
-            var klines [][]interface{}))
+            var klines [][]interface{} 
             if json.NewDecoder(bytes.NewReader(b)).Decode(&klines) != nil {
                 return
             }
@@ -146,7 +146,7 @@ func loadHistory() {
 		wg.Add(1)
 		go func(inst string) {
             defer wg.Done()
-            sem <- struct{}{})
+            sem <- struct{}{} 
             defer func() { <-sem }()
 
             u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
@@ -192,7 +192,7 @@ func loadHistory() {
 		wg.Add(1)
 		go func(sym string) {
             defer wg.Done()
-            sem <- struct{}{})
+            sem <- struct{}{} 
             defer func() { <-sem }()
 
             u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
