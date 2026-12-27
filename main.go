@@ -179,27 +179,27 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
     return true
 }
 
-func sliceIndex(ts int64) int 
-    return int((ts % 86400) / 1800)
+func sliceIndex(ts int64) int
+return int((ts % 86400) / 1800)
 }
 
 func ensureSliceMaps(sym string) {
-    if sliceBuckets[sym] == nil {
-        sliceBuckets[sym] = map[int]int{})
-        sliceOpen[sym] = map[int]float64{})
-        sliceLow[sym] = map[int]float64{})
-        sliceHigh[sym] = map[int]float64{})
-        sliceVol[sym] = map[int]float64{})
-    }
+if sliceBuckets[sym] == nil {
+sliceBuckets[sym] = map[int]int{}
+sliceOpen[sym] = map[int]float64{}
+sliceLow[sym] = map[int]float64{}
+sliceHigh[sym] = map[int]float64{}
+sliceVol[sym] = map[int]float64{}
+}
 }
 
 func ensureSessionMaps(sym string) {
-    if sessOpen[sym] == nil {
-        sessOpen[sym] = map[string]float64{})
-        sessHigh[sym] = map[string]float64{})
-        sessHighTime[sym] = map[string]int64{}
-        sessLow[sym] = map[string]float64{})
-        sessLowTime[sym] = map[string]int64{})
+if sessOpen[sym] == nil {
+sessOpen[sym] = map[string]float64{}
+sessHigh[sym] = map[string]float64{}
+sessHighTime[sym] = map[string]int64{}
+sessLow[sym] = map[string]float64{}
+sessLowTime[sym] = map[string]int64{}
         sessClose[sym] = map[string]float64{})
         sessVol[sym] = map[string]float64{})
         sessPeakBucket[sym] = map[string]int64{})
