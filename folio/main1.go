@@ -31,6 +31,13 @@ type Settings struct {
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
+	// Auth: first login requires username+password; after that device cache allows default entry
+	AuthUsername string `json:"auth_username"`
+	AuthPassword string `json:"auth_password"`
+	AuthEnabled  bool   `json:"auth_enabled"`
+	// Layer retention: layer1 (buckets) 3 months, layer2 (slices) 3 months, layer3 (sessions) never
+	Layer1RetentionDays int `json:"layer1_retention_days"`
+	Layer2RetentionDays int `json:"layer2_retention_days"`
 }
 
 var defaults = Settings{
@@ -43,13 +50,18 @@ var defaults = Settings{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
 		"30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
 	},
-	Timeframe:          "3m",
-	MinUpBuckets:       3,
-	RSIMin:             30,
-	RSIMax:             75,
-	SoundAlert:         true,
-	MoneyInThreshold:   50000,
-	MinFreeDiskPercent: 20,
+	Timeframe:           "3m",
+	MinUpBuckets:        3,
+	RSIMin:              30,
+	RSIMax:              75,
+	SoundAlert:          true,
+	MoneyInThreshold:    50000,
+	MinFreeDiskPercent:  20,
+	AuthUsername:        "admin",
+	AuthPassword:        "admin",
+	AuthEnabled:         true,
+	Layer1RetentionDays: 90,
+	Layer2RetentionDays: 90,
 }
 
 type exchange struct {
@@ -64,39 +76,43 @@ var (
 	windowSec int64
 	bucketSec = int64(15)
 
+	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred.
+	// Binance has its own entry; OKX and Bybit each have separate entries with their own criteria.
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
-	{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
-	{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
-}
-maxConnLifetime = 23 * time.Hour
+		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
+		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
+	}
+	maxConnLifetime = 23 * time.Hour
 
-tickers     = map[string]float64{}
-volumes     = map[string]float64{}
-prevVolumes = map[string]float64{}
-buckets     = map[string][][4]float64{}
-pricesHist  = map[string][]float64{}
-emaFast     = map[string]float64{}
-emaSlow     = map[string]float64{}
-macdHist    = map[string][]float64{}
-volHist     = map[string][]float64{}
-sessionVol  = map[string]map[string]float64{}
-sliceBuckets = map[string]map[int]int{}
-sliceOpen    = map[string]map[int]float64{}
-sliceLow     = map[string]map[int]float64{}
-sliceHigh    = map[string]map[int]float64{}
-sliceVol     = map[string]map[int]float64{}
-sessOpen       = map[string]map[string]float64{}
-sessHigh       = map[string]map[string]float64{}
-sessHighTime   = map[string]map[string]int64{}
-sessLow        = map[string]map[string]float64{}
-sessLowTime    = map[string]map[string]int64{}
-sessClose      = map[string]map[string]float64{}
-sessVol        = map[string]map[string]float64{}
-sessPeakBucket = map[string]map[string]int64{}
-sessPeakVol    = map[string]map[string]float64{}
-	mu sync.RWMutex
+	tickers     = map[string]float64{} 
+	volumes     = map[string]float64{} 
+	prevVolumes = map[string]float64{} 
+	buckets     = map[string][][4]float64{} 
+	pricesHist  = map[string][]float64{} 
+	emaFast     = map[string]float64{} 
+	emaSlow     = map[string]float64{} 
+	macdHist    = map[string][]float64{} 
+	volHist     = map[string][]float64{} 
+	sessionVol  = map[string]map[string]float64{} 
+	// Layer 2: per symbol, per 30-min slice index
+	sliceBuckets = map[string]map[int]int{} 
+	sliceOpen    = map[string]map[int]float64{} 
+	sliceLow     = map[string]map[int]float64{} 
+	sliceHigh    = map[string]map[int]float64{} 
+	sliceVol     = map[string]map[int]float64{} 
+	// Layer 3: per symbol, per session (never deleted)
+	sessOpen       = map[string]map[string]float64{} 
+	sessHigh       = map[string]map[string]float64{} 
+	sessHighTime   = map[string]map[string]int64{} 
+	sessLow        = map[string]map[string]float64{} 
+	sessLowTime    = map[string]map[string]int64{} 
+	sessClose      = map[string]map[string]float64{} 
+	sessVol        = map[string]map[string]float64{} 
+	sessPeakBucket = map[string]map[string]int64{} 
+	sessPeakVol    = map[string]map[string]float64{} 
+	mu             sync.RWmutex 
 )
 
 type miniTicker struct {
