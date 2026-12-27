@@ -180,7 +180,7 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
 }
 
 func sliceIndex(ts int64) int 
-    return int((ts % 86400) / 1800)
+   return int((ts % 86400) / 1800)
 func sliceIndex(ts int64) int
 return int((ts % 86400) / 1800)
 }
