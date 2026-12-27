@@ -72,7 +72,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
         if string(msg) == "pong" {
             continue
         }
-        var data interface{}]
+        var data interface{} 
         if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
             continue
         }
