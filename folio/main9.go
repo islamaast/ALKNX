@@ -1,9 +1,8 @@
-func savePacket(sym string, price, vol float64, ts int64) {
+func saveBucket(sym string, bk int64, price, high, vol float64) {
 	mu.Lock()
 	defer mu.Unlock()
 
-	bk := ts / bucketSec
-	buckets[sym] = append(buckets[sym], [4]float64{float64(bk), price, price, vol})
+	buckets[sym] = append(buckets[sym], [4]float64{float64(bk), price, high, vol})
 	trim(&buckets[sym], 500)
 
 	pricesHist[sym] = append(pricesHist[sym], price)
@@ -16,32 +15,33 @@ func savePacket(sym string, price, vol float64, ts int64) {
 	emaSlow[sym] = ema(emaSlow[sym], price, 21)
 
 	// Layer 2: 30-min slice
-	si := sliceIndex(ts)
+	si := sliceIndex(bk * bucketSec)
 	ensureSliceMaps(sym)
 	if _, ok := sliceOpen[sym][si]; !ok {
 		sliceOpen[sym][si] = price
 		sliceLow[sym][si] = price
-		sliceHigh[sym][si] = price
+		sliceHigh[sym][si] = high
 		sliceVol[sym][si] = 0
 		sliceBuckets[sym][si] = 0
 	}
 	if price < sliceLow[sym][si] {
 		sliceLow[sym][si] = price
 	}
-	if price > sliceHigh[sym][si] {
-		sliceHigh[sym][si] = price
+	if high > sliceHigh[sym][si] {
+		sliceHigh[sym][si] = high
 	}
 	sliceVol[sym][si] += vol
 	sliceBuckets[sym][si]++
 
 	// Layer 3: session (never deleted)
+	ts := bk * bucketSec
 	sn := sessionName(ts)
 	ensureSessionMaps(sym)
 	if _, ok := sessOpen[sym][sn]; !ok {
 		sessOpen[sym][sn] = price
 		sessLow[sym][sn] = price
 		sessLowTime[sym][sn] = ts
-		sessHigh[sym][sn] = price
+		sessHigh[sym][sn] = high
 		sessHighTime[sym][sn] = ts
 		sessClose[sym][sn] = price
 		sessVol[sym][sn] = 0
@@ -52,8 +52,8 @@ func savePacket(sym string, price, vol float64, ts int64) {
 		sessLow[sym][sn] = price
 		sessLowTime[sym][sn] = ts
 	}
-	if price > sessHigh[sym][sn] {
-		sessHigh[sym][sn] = price
+	if high > sessHigh[sym][sn] {
+		sessHigh[sym][sn] = high
 		sessHighTime[sym][sn] = ts
 	}
 	sessClose[sym][sn] = price
