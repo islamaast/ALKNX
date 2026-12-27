@@ -1,7 +1,7 @@
       switch v := data.(type) {
         case map[string]interface{}:
             if ex.kind == "okx" {
-                if d, ok := v["data"].([]interface{}]); ok {
+                if d, ok := v["data"].([]interface{}) {
                     for _, item := range d {
                         b, _ := json.Marshal(item)
                         var t okxTicker
@@ -11,7 +11,7 @@
                     }
                 }
             } else if ex.kind == "bybit" {
-                if d, ok := v["data"].(map[string]interface{}]); ok {
+                if d, ok := v["data"].(map[string]interface{}) {
                     b, _ := json.Marshal(d)
                     var t bybitTicker
                     if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -25,7 +25,7 @@
                     handle(t)
                 }
             }
-        case []interface{}]:
+        case []interface{}:
             for _, item := range v {
                 b, _ := json.Marshal(item)
                 var t miniTicker
@@ -64,6 +64,7 @@ func main() {
         ex := exchanges[idx]
         stop := make(chan struct{})
 
+        // Binance priority: even if we're on OKX or Bybit, retry Binance every 60 seconds
         if ex.kind != "binance" {
             go func() {
                 ticker := time.NewTicker(60 * time.Second)
@@ -90,4 +91,3 @@ func main() {
         idx++
     }
 }
-
