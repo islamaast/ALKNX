@@ -3,129 +3,182 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ALKNX — داشبورد السكالبر</title>
+<title>ALKNX — داشبورد السكالبينج</title>
 <style>
-  :root{
-    --bg:#0b0e14; --panel:#131722; --panel2:#1a1f2e; --border:#2a3142;
-    --text:#d1d4dc; --muted:#8b8fa3; --green:#26a69a; --red:#ef5350;
-    --blue:#2962ff; --yellow:#ffc107; --accent:#00d4ff;
-  }
-  *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
-  body{background:var(--bg);color:var(--text);min-height:100vh}
-  header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;gap:10px}
-  header h1{font-size:18px;color:var(--accent);letter-spacing:1px}
-  header .status{font-size:12px;color:var(--muted)}
-  header .status span{color:var(--green)}
-  .filters{display:flex;flex-wrap:wrap;gap:10px;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
-  .filter-box{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;min-width:140px;flex:1}
-  .filter-box label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
-  .filter-box input,.filter-box select{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:6px 8px;font-size:13px}
-  .filter-box input:focus{outline:none;border-color:var(--accent)}
-  .grid{display:grid;grid-template-columns:1fr;gap:14px;padding:14px 20px}
-  @media(min-width:768px){.grid{grid-template-columns:1fr 1fr}}
-  @media(min-width:1200px){.grid{grid-template-columns:1.2fr 1fr 1fr}}
-  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden}
-  .card h2{font-size:13px;padding:10px 14px;background:var(--panel2);border-bottom:1px solid var(--border);color:var(--muted)}
-  .table-wrap{overflow-x:auto;max-height:420px}
-  table{width:100%;border-collapse:collapse;font-size:12px}
-  th{position:sticky;top:0;background:var(--panel2);color:var(--muted);padding:8px 10px;text-align:right;font-weight:500;border-bottom:1px solid var(--border)}
-  td{padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
-  tr:hover td{background:var(--panel2)}
-  .up{color:var(--green)}.down{color:var(--red)}
-  .chart-box{height:260px;display:flex;align-items:flex-end;gap:2px;padding:14px;background:var(--bg)}
-  .bar{flex:1;border-radius:2px 2px 0 0;min-width:3px;transition:height .3s}
-  .signals{display:flex;flex-direction:column;gap:8px;padding:14px}
-  .signal{display:flex;justify-content:space-between;align-items:center;background:var(--panel2);border-radius:8px;padding:10px 14px;border-right:3px solid var(--green)}
-  .signal.sell{border-right-color:var(--red)}
-  .signal .sym{font-weight:bold;font-size:14px}
-  .signal .meta{font-size:11px;color:var(--muted)}
-  .signal .conf{font-size:12px;padding:3px 8px;border-radius:12px;background:var(--green);color:#000}
-  .empty{text-align:center;color:var(--muted);padding:40px;font-size:13px}
-  .kpi-row{display:flex;flex-wrap:wrap;gap:10px;padding:14px 20px}
-  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 16px;flex:1;min-width:120px}
-  .kpi .val{font-size:20px;font-weight:bold}
-  .kpi .lbl{font-size:11px;color:var(--muted);margin-top:2px}
-  footer{text-align:center;color:var(--muted);font-size:11px;padding:10px}
+:root{
+  --bg:#0b0e14; --panel:#12171f; --panel2:#1a212c; --border:#243041;
+  --text:#e8edf4; --muted:#8b97a8; --green:#22c55e; --red:#ef4444;
+  --blue:#3b82f6; --gold:#f59e0b; --purple:#a855f7;
+}
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
+body{background:var(--bg);color:var(--text);min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50}
+.logo{font-weight:700;font-size:18px;letter-spacing:1px}
+.logo span{color:var(--gold)}
+.status{display:flex;gap:16px;align-items:center;font-size:13px}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.btn{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px}
+.btn:hover{border-color:var(--blue)}
+.btn.gold{background:var(--gold);color:#000;border:none;font-weight:600}
+#filters{background:var(--panel);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#filters.collapsed .fbody{display:none}
+.fbody{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin-top:8px}
+select,input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;font-size:13px}
+.fgroup{display:flex;flex-direction:column;gap:4px}
+.fgroup label{font-size:11px;color:var(--muted)}
+.kpirow{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;padding:14px 20px}
+.kpi{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px}
+.kpi .v{font-size:20px;font-weight:700}
+.kpi .l{font-size:11px;color:var(--muted);margin-top:4px}
+.kpi.up .v{color:var(--green)} .kpi.down .v{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--panel2);color:var(--muted);font-weight:500;padding:8px 10px;text-align:right;position:sticky;top:52px;cursor:pointer;white-space:nowrap}
+th:hover{color:var(--text)}
+td{padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:hover td{background:var(--panel2)}
+tr.sig td{background:rgba(34,197,94,.08)}
+.badge{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge.buy{background:rgba(34,197,94,.2);color:var(--green)}
+.badge.sell{background:rgba(239,68,68,.2);color:var(--red)}
+.badge.hold{background:rgba(139,151,168,.2);color:var(--muted)}
+#detail{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;display:none;align-items:center;justify-content:center}
+#detail.open{display:flex}
+.dpanel{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:min(640px,94vw);max-height:90vh;overflow:auto;padding:20px}
+.dpanel h3{margin-bottom:12px}
+.cond{display:flex;align-items:center;gap:8px;padding:8px;background:var(--panel2);border-radius:6px;margin-bottom:6px;font-size:13px}
+.cond input[type=checkbox]{width:16px;height:16px}
+.cond .val{color:var(--gold);margin-right:auto}
+.cond.disabled{opacity:.4}
+.addrow{display:flex;gap:6px;margin-top:8px}
+.pinned{padding:14px 20px;border-top:1px solid var(--border)}
+.pinned h4{font-size:13px;color:var(--muted);margin-bottom:8px}
+.pinchip{display:inline-block;background:var(--panel2);border:1px solid var(--border);border-radius:16px;padding:4px 12px;margin:3px;font-size:12px;cursor:pointer}
+.stars{padding:14px 20px}
+.stars h4{font-size:13px;color:var(--muted);margin-bottom:8px}
+.stargrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.star{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+.star .sym{font-weight:700;color:var(--gold)}
+.star .chg{font-size:12px}
+.volchart{padding:14px 20px;height:180px}
+canvas{width:100%;height:100%}
+@media(max-width:768px){header{flex-direction:column;gap:8px}table{font-size:11px}th,td{padding:6px 4px}}
 </style>
 </head>
 <body>
 <header>
-  <h1>⚡ ALKNX Scalper</h1>
-  <div class="status">السيرفر: <span id="srv">جاري الاتصال...</span> | آخر تحديث: <span id="ts">--</span></div>
+  <div class="logo">ALKNX <span>SCALPER</span></div>
+  <div class="status"><span class="dot"></span><span id="srvStatus">متصل</span><span id="lastTick">—</span></div>
+  <button class="btn gold" onclick="openSchedule()">مواعيد البورصات</button>
 </header>
 
-<div class="filters">
-  <div class="filter-box"><label>العملة</label><input id="sym" value="BTCUSDT" placeholder="BTCUSDT"></div>
-  <div class="filter-box"><label>الفريم (ثانية)</label><input id="bsec" type="number" value="15" min="5"></div>
-  <div class="filter-box"><label>أقل حجم</label><input id="minvol" type="number" value="0" step="0.01"></div>
-  <div class="filter-box"><label>أقل تغير٪</label><input id="minchg" type="number" value="0" step="0.01"></div>
-  <div class="filter-box"><label>السوق</label><select id="sess"><option>الكل</option><option>آسيا</option><option>لندن</option><option>نيويورك</option></select></div>
-  <div class="filter-box" style="display:flex;align-items:flex-end"><button onclick="load()" style="width:100%;background:var(--accent);color:#000;border:none;border-radius:5px;padding:8px;font-weight:bold;cursor:pointer">تحديث</button></div>
-</div>
+<section id="filters">
+  <button class="btn" onclick="this.parentElement.classList.toggle('collapsed')">▼ فلاتر</button>
+  <div class="fbody">
+    <div class="fgroup"><label>المنصة</label><select id="exch"><option>Binance</option><option>Coinbase</option></select></div>
+    <div class="fgroup"><label>الفريم</label><select id="tf"><option>1m</option><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option></select></div>
+    <div class="fgroup"><label>الحد الأدنى للفوليوم</label><input type="number" id="minVol" value="1000000"></div>
+    <div class="fgroup"><label>تغير السعر الأدنى٪</label><input type="number" id="minChg" value="2" step="0.5"></div>
+    <div class="fgroup"><label>الجلسة</label><select id="sess"><option>آسيا</option><option>لندن</option><option>نيويورك</option><option>الكل</option></select></div>
+    <div class="fgroup"><label>فوليوم</label><select class="indcol"><option>15m</option><option>1h</option><option>4h</option></select></div>
+    <div class="fgroup"><label>RSI</label><select class="indcol"><option>14</option><option>7</option><option>21</option></select></div>
+    <div class="fgroup"><label>RVOL</label><select class="indcol"><option>20</option><option>14</option><option>50</option></select></div>
+    <div class="fgroup"><label>MACD</label><input type="text" value="12,26,9" style="width:70px"></div>
+    <div class="fgroup"><label>تغير السعر</label><input type="text" value="%24h" style="width:70px"></div>
+    <div class="fgroup"><label>عتبة الموني إن</label><input type="number" value="500000"></div>
+    <button class="btn gold" onclick="applySettings()">تطبيق</button>
+  </div>
+</section>
 
-<div class="kpi-row">
-  <div class="kpi"><div class="val" id="k1">--</div><div class="lbl">عدد الشمعات</div></div>
-  <div class="kpi"><div class="val" id="k2">--</div><div class="lbl">أعلى سعر</div></div>
-  <div class="kpi"><div class="val" id="k3">--</div><div class="lbl">أقل سعر</div></div>
-  <div class="kpi"><div class="val" id="k4">--</div><div class="lbl">إجمالي الحجم</div></div>
-</div>
+<section class="kpirow" id="kpis"></section>
 
-<div class="grid">
-  <div class="card">
-    <h2>🕯️ الشمعات</h2>
-    <div class="table-wrap"><table><thead><tr><th>الوقت</th><th>فتح</th><th>أعلى</th><th>أدنى</th><th>الحجم</th></tr></thead><tbody id="rows"></tbody></table></div>
+<section style="padding:0 20px 14px">
+  <table id="mainTable">
+    <thead><tr id="thead"></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</section>
+
+<section class="pinned" id="pinned"><h4>محفظة مثبتة</h4><div id="pinList"></div></section>
+<section class="stars"><h4>السبع نجوم</h4>
+  <div class="stargrid" id="stars"></div>
+</section>
+<section class="volchart"><canvas id="volCanvas"></canvas></section>
+
+<div id="detail"><div class="dpanel">
+  <h3 id="dTitle">—</h3>
+  <div id="dConds"></div>
+  <div class="addrow">
+    <select id="addInd"><option value="">+ مؤشر</option><option>MACD</option><option>Bollinger</option><option>Stoch RSI</option><option>OBV</option><option>VWAP</option></select>
+    <button class="btn" onclick="addCond()">إضافة شرط</button>
+    <button class="btn" onclick="closeDetail()">إغلاق</button>
   </div>
-  <div class="card">
-    <h2>📊 الحجم بالشموع</h2>
-    <div class="chart-box" id="volchart"></div>
-  </div>
-  <div class="card">
-    <h2>🚨 الإشارات</h2>
-    <div class="signals" id="signals"><div class="empty">لا توجد إشارات بعد</div></div>
-  </div>
-</div>
-<footer>ALKNX — البيانات من /buckets على المنفذ 8080</footer>
+</div></div>
+
 <script>
-const API='http://localhost:8080/buckets';
-function fmt(t){const d=new Date(t*1000);return d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
-async function load(){
-  const sym=document.getElementById('sym').value.trim().toUpperCase()||'BTCUSDT';
+const API='http://localhost:8080/api/signals';
+const COLS=['الإشارة','الرمز','السعر','المؤشرات','الفوليوم','الموني إن','جيميني','LSTM'];
+let data=[],pinned=[];
+
+function buildHead(){
+  document.getElementById('thead').innerHTML=COLS.map(c=>`<th onclick="sortCol('${c}')">${c}</th>`).join('');
+}
+function render(){
+  const tb=document.getElementById('tbody);
+  tb.innerHTML=data.map((r,i)=>`<tr class="${r.signal==='BUY'?'sig':''}" onclick="openDetail(${i})">
+    <td><span class="badge ${r.signal==='BUY'?'buy':r.signal==='SELL'?'sell':'hold'}">${r.signal||'HOLD'}</span></td>
+    <td><b>${r.symbol}</b></td><td>${r.price}</td><td>${r.indicators||'—'}</td>
+    <td>${r.volume||'—'}</td><td>${r.moneyIn||'—'}</td>
+    <td>${r.gemini||'—'}</td><td>${r.LSTM||'—'}</td></tr>`).join('');
+}
+function openDetail(i){
+  const r=data[i]; if(!r)return;
+  document.getElementById('dTitle').textContent=r.symbol+' — شروط الدخول';
+  const conds=(r.conditions||[{name:'RSI',val:'72',on:true},{name:'Volume',val:'2.1x',on:true},{name:'RVOL',val:'1.8',on:false}]);
+  document.getElementById('dConds').innerHTML=conds.map((c,j)=>`<div class="cond ${c.on?'':'disabled'}"><input type="checkbox" ${c.on?'checked':''} onchange="toggleCond(${i},${j})"><span>${c.name}</span><span class="val">${c.val}</span><button class="btn" onclick="delCond(${i},${j})" style="padding:2px 6px">×</button></div>`).join('');
+  document.getElementById('detail').classList.add('open);
+  document.getElementById('detail').dataset.idx=i;
+}
+function closeDetail(){document.getElementById('detail').classList.remove('open')}
+function toggleCond(i,j){data[i].conditions[j].on=!data[i].conditions[j].on;render();openDetail(i)}
+function delCond(i,j){data[i].conditions.splice(j,1);render();openDetail(i)}
+function addCond(){
+  const v=document.getElementById('addInd').value; if(!v)return;
+  const i=+document.getElementById('detail').dataset.idx;
+  data[i].conditions.push({name:v,val:'—',on:true}); openDetail(i);
+}
+function applySettings(){
+  fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({exchange:exch.value,tf:tf.value,minVol:+minVol.value,minChg:+minChg.value,session:sess.value})}).then(()=>fetchData());
+}
+function sortCol(c){data.sort((a,b)=>(a[c]<b[c]?1:-1));render()}
+function pin(sym){if(!pinned.includes(sym)){pinned.push(sym);document.getElementById('pinList').innerHTML=pinned.map(s=>`<span class="pinchip" onclick="this.remove();pinned=pinned.filter(x=>x!=='${s}')">${s} ×</span>`).join('')}}
+function openSchedule(){alert('مواعيد البورصات: آسيا 00:00–08:00 | لندن 08:00–16:00 | نيويورك 13:00–21:00 (بتوقيت القاهرة)')}
+async function fetchData(){
   try{
-    const r=await fetch(API+'?symbol='+sym);
-    if(!r.ok) throw new Error(r.status);
-    const data=await r.json();
-    document.getElementById('srv').innerHTML='<span>متصل</span>';
-    document.getElementById('ts').textContent=new Date().toLocaleTimeString('ar-EG');
-    render(data);
-  }catch(e){
-    document.getElementById('srv').textContent='غير متصل — شغّل السيرفر';
-    document.getElementById('rows').innerHTML='<tr><td colspan="5" class="empty">مفيش داتا. تأكد إن السيرفر شغال على المنفذ 8080</td></tr>';
-  }
+    const res=await fetch(API); data=await res.json();
+    document.getElementById('lastTick').textContent=new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    render(); drawKPIs(); drawStars(); drawVol();
+  }catch(e){document.getElementById('srvStatus').textContent='غير متصل';document.getElementById('srvStatus').style.color='var(--red)'}
 }
-function render(data){
-  const tb=document.getElementById('rows'); tb.innerHTML='';
-  if(!data.length){tb.innerHTML='<tr><td colspan="5" class="empty">لا توجد شمعات لهذه العملة</td></tr>';return}
-  let hi=-1,lo=1e18,vol=0;
-  const vols=[];
-  data.forEach(c=>{
-    const tr=document.createElement('tr);
-    const chg=((c.high-c.open)/c.open*100).toFixed(2);
-    tr.innerHTML=`<td>${fmt(c.time)}</td><td>${c.open}</td><td class="up">${c.high}</td><td class="down">${c.low}</td><td>${c.volume.toFixed(2)}</td>`;
-    tb.appendChild(tr);
-    if(c.high>hi)hi=c.high; if(c.low<lo)lo=c.low; vol+=c.volume; vols.push(c.volume);
-  });
-  document.getElementById('k1').textContent=data.length;
-  document.getElementById('k2').textContent=hi.toFixed(4);
-  document.getElementById('k3').textContent=lo.toFixed(4);
-  document.getElementById('k4').textContent=vol.toFixed(2);
-  const mx=Math.max(...vols,1);
-  const ch=document.getElementById('volchart'); ch.innerHTML='';
-  vols.forEach(v=>{
-    const b=document.createElement('div'); b.className='bar';
-    b.style.height=(v/mx*100)+'%'; b.style.background=v>mx*0.7?'var(--yellow)':'var(--accent)'; b.title=v.toFixed(2); ch.appendChild(b);
-  });
+function drawKPIs(){
+  const tot=data.length, buys=data.filter(d=>d.signal==='BUY').length;
+  document.getElementById('kpis').innerHTML=`
+  <div class="kpi"><div class="v">${tot}</div><div class="l">إجمالي الإشارات</div></div>
+  <div class="kpi up"><div class="v">${buys}</div><div class="l">شراء نشط</div></div>
+  <div class="kpi"><div class="v">${data.filter(d=>d.gemini&&d.gemini.includes('صعود')).length}</div><div class="l">جيميني صاعد</div></div>
+  <div class="kpi"><div class="v">${(data.reduce((s,d)=>s+(d.volume||0),0)/1e6).toFixed(1)}M</div><div class="l">إجمالي الفوليوم</div></div>`;
 }
-setInterval(load,15000); load();
+function drawStars(){
+  const top=[...data].sort((a,b)=>(b.chg||0)-(a.chg||0)).slice(0,7);
+  document.getElementById('stars').innerHTML=top.map(t=>`<div class="star"><div class="sym">${t.symbol}</div><div class="chg" style="color:var(--green)">+${(t.chg||0).toFixed(2)}%</div></div>`).join('');
+}
+function drawVol(){
+  const cv=document.getElementById('volCanvas'),ctx=cv.getContext('2d'),W=cv.width=cv.offsetWidth,H=cv.offsetHeight;
+  ctx.clearRect(0,0,W,H); ctx.strokeStyle='var(--border)';ctx.beginPath();ctx.moveTo(40,10);ctx.lineTo(40,H-20);ctx.lineTo(W-10,H-20);ctx.stroke();
+  const vols=data.slice(0,10).map(d=>d.volume||0); const mx=Math.max(...vols,1);
+  vols.forEach((v,i)=>{const x=50+i*(W-60)/vols.length,h=(v/mx)*(H-40);ctx.fillStyle='var(--blue)';ctx.fillRect(x,H-20-h,12,h)});
+}
+buildHead(); fetchData(); setInterval(fetchData,15000);
 </script>
 </body>
 </html>
