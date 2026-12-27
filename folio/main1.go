@@ -67,9 +67,44 @@ var (
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
-		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
-		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
-	}
-	maxConnLifetime = 23 * time.Hour
+	{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
+	{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
+}
+maxConnLifetime = 23 * time.Hour
 
-	tickers     = map[string]float64{}
+tickers     = map[string]float64{}
+volumes     = map[string]float64{}
+prevVolumes = map[string]float64{}
+buckets     = map[string][][4]float64{}
+pricesHist  = map[string][]float64{}
+emaFast     = map[string]float64{}
+emaSlow     = map[string]float64{}
+macdHist    = map[string][]float64{}
+volHist     = map[string][]float64{}
+sessionVol  = map[string]map[string]float64{}
+sliceBuckets = map[string]map[int]int{}
+sliceOpen    = map[string]map[int]float64{}
+sliceLow     = map[string]map[int]float64{}
+sliceHigh    = map[string]map[int]float64{}
+sliceVol     = map[string]map[int]float64{}
+sessOpen       = map[string]map[string]float64{}
+sessHigh       = map[string]map[string]float64{}
+sessHighTime   = map[string]map[string]int64{}
+sessLow        = map[string]map[string]float64{}
+sessLowTime    = map[string]map[string]int64{}
+sessClose      = map[string]map[string]float64{}
+sessVol        = map[string]map[string]float64{}
+sessPeakBucket = map[string]map[string]int64{}
+sessPeakVol    = map[string]map[string]float64{}
+	mu sync.RWMutex
+)
+
+type miniTicker struct {
+	Symbol      string `json:"s"`
+	Close       string `json:"c"`
+	QuoteVolume string `json:"q"`
+	High        string `json:"h"`
+	Low         string `json:"l"`
+	Open        string `json:"o"`
+	BaseVolume  string `json:"v"`
+}
