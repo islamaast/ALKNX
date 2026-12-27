@@ -17,12 +17,26 @@ func loadSettings() {
 		defer f.Close()
 		json.NewDecoder(f).Decode(&cfg)
 		for k, v := range defaults.RVOLByTimeframe {
-            if _, ok := cfg.RVOLByTimeframe[k]; !ok {
+			if _, ok := cfg.RVOLByTimeframe[k]; !ok {
                 cfg.RVOLByTimeframe[k] = v
             }
         }
         if cfg.MinFreeDiskPercent == 0 {
             cfg.MinFreeDiskPercent = 20
+        }
+		// Layer retention defaults: 90 days each for layers 1 and 2
+		if cfg.Layer1RetentionDays == 0 {
+            cfg.Layer1RetentionDays = 90
+        }
+		if cfg.Layer2RetentionDays == 0 {
+            cfg.Layer2RetentionDays = 90
+        }
+		// Auth defaults
+		if cfg.AuthUsername == "" {
+            cfg.AuthUsername = "admin"
+        }
+		if cfg.AuthPassword == "" {
+            cfg.AuthPassword = "admin"
         }
     } else {
         f, _ := os.Create("settings.json")
@@ -69,27 +83,27 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
     return true
 }
 
-func sliceIndex(ts int64) int
-return int((ts % 86400) / 1800)
+func sliceIndex(ts int64) int {
+	return int((ts % 86400) / 1800)
 }
 
 func ensureSliceMaps(sym string) {
-if sliceBuckets[sym] == nil {
-sliceBuckets[sym] = map[int]int{}
-sliceOpen[sym] = map[int]float64{}
-sliceLow[sym] = map[int]float64{}
-sliceHigh[sym] = map[int]float64{}
-sliceVol[sym] = map[int]float64{}
-}
+	if sliceBuckets[sym] == nil {
+		sliceBuckets[sym] = map[int]int{} 
+		sliceOpen[sym] = map[int]float64{} 
+		sliceLow[sym] = map[int]float64{} 
+		sliceHigh[sym] = map[int]float64{} 
+		sliceVol[sym] = map[int]float64{} 
+	}
 }
 
 func ensureSessionMaps(sym string) {
-if sessOpen[sym] == nil {
-sessOpen[sym] = map[string]float64{}
-sessHigh[sym] = map[string]float64{}
-sessHighTime[sym] = map[string]int64{}
-sessLow[sym] = map[string]float64{}
-sessLowTime[sym] = map[string]int64{}
+	if sessOpen[sym] == nil {
+		sessOpen[sym] = map[string]float64{} 
+		sessHigh[sym] = map[string]float64{} 
+		sessHighTime[sym] = map[string]int64{} 
+		sessLow[sym] = map[string]float64{} 
+		sessLowTime[sym] = map[string]int64{} 
         sessClose[sym] = map[string]float64{})
         sessVol[sym] = map[string]float64{})
         sessPeakBucket[sym] = map[string]int64{})
@@ -108,3 +122,4 @@ func sessionName(ts int64) string {
     default:
         return "us"
     }
+}
