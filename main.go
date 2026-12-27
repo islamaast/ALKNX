@@ -1033,7 +1033,7 @@ func savePacket(sym string, price, vol float64, ts int64) {
 mu.Lock()
 defer mu.Unlock()
 
-```
+
 bk := ts / bucketSec
 buckets[sym] = append(buckets[sym], [4]float64{float64(bk), price, price, vol})
 trim(&buckets[sym], 500)
