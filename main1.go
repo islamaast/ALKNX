@@ -25,6 +25,9 @@ type Settings struct {
 	AuthEnabled        bool               `json:"auth_enabled"`
 	Layer1RetentionDays int              `json:"layer1_retention_days"`
 	Layer2RetentionDays int              `json:"layer2_retention_days"`
+	MACDFast           int                `json:"macd_fast"`
+	MACDSlow           int                `json:"macd_slow"`
+	MACDSignal         int                `json:"macd_signal"`
 }
 
 var defaults = Settings{
@@ -51,6 +54,9 @@ var defaults = Settings{
 	AuthEnabled:         true,
 	Layer1RetentionDays: 90,
 	Layer2RetentionDays: 90,
+	MACDFast:            12,
+	MACDSlow:            26,
+	MACDSignal:          9,
 }
 
 type exchange struct {
