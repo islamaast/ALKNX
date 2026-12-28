@@ -31,19 +31,20 @@ func loadSettings() {
         if cfg.MinFreeDiskPercent == 0 {
             cfg.MinFreeDiskPercent = 20
         }
-		// Layer retention defaults: 90 days each for layers 1 and 2
 		if cfg.Layer1RetentionDays == 0 {
             cfg.Layer1RetentionDays = 90
         }
 		if cfg.Layer2RetentionDays == 0 {
             cfg.Layer2RetentionDays = 90
         }
-		// Auth defaults
 		if cfg.AuthUsername == "" {
             cfg.AuthUsername = "admin"
         }
 		if cfg.AuthPassword == "" {
             cfg.AuthPassword = "admin"
+        }
+		if cfg.MinChangePercent == 0 {
+            cfg.MinChangePercent = 2.0
         }
     } else {
         f, _ := os.Create("settings.json")
@@ -73,11 +74,11 @@ func ema(prev, price float64, period int) float64 {
 }
 
 func passesStorageFilter(sym string, b [][4]float64) bool {
+    if len(b) < 2 {
+        return false
+    }
     if cfg.VolumeFilterEnabled {
-        if len(b) < 2 {
-            return false
-        }
-        if b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
+        if b[len(b)-1][3] < cfg.VolumeMin {
             return false
         }
     }
@@ -85,6 +86,18 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
         rv := rvol(sym)
         if rv < 0 || rv < activeRVOL() {
             return false
+        }
+    }
+    if cfg.MinChangePercent > 0 {
+        mu.RLock()
+        openP := sessOpen[sym][sessionName(time.Now().Unix())]
+        mu.RUnlock()
+        if openP > 0 {
+            last := b[len(b)-1]
+            chg := (last[2] - openP) / openP * 100
+            if chg < cfg.MinChangePercent {
+                return false
+            }
         }
     }
     return true
