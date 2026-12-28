@@ -65,6 +65,27 @@ func ema(prev, price float64, period int) float64 {
     return price*k + prev*(1-k)
 }
 
+func calcRSI(sym string) float64 {
+    ph := pricesHist[sym]
+    if len(ph) < 15 {
+        return 50.0
+    }
+    gain, loss := 0.0, 0.0
+    for i := len(ph) - 14; i < len(ph); i++ {
+        diff := ph[i] - ph[i-1]
+        if diff > 0 {
+            gain += diff
+        } else {
+            loss -= diff
+        }
+    }
+    if loss == 0 {
+        return 100
+    }
+    rs := gain / loss
+    return 100 - 100/(1+rs)
+}
+
 func passesStorageFilter(sym string, b [][4]float64) bool {
     if len(b) < 2 {
         return false
@@ -77,6 +98,12 @@ func passesStorageFilter(sym string, b [][4]float64) bool {
     if cfg.RVOLFilterEnabled {
         rv := rvol(sym)
         if rv < 0 || rv < activeRVOL() {
+            return false
+        }
+    }
+    if cfg.RSIFilterEnabled {
+        rsi := calcRSI(sym)
+        if rsi < cfg.RSIMin || rsi > cfg.RSIMax {
             return false
         }
     }
@@ -117,7 +144,7 @@ func ensureSessionMaps(sym string) {
 		sessLow[sym] = map[string]float64{} 
 		sessLowTime[sym] = map[string]int64{} 
         sessClose[sym] = map[string]float64{} 
-        sessVol[sym] = map[string]float64{} 
+        sessVol[sym] = map[string]map[string]float64{} 
         sessPeakBucket[sym] = map[string]int64{} 
         sessPeakVol[sym] = map[string]float64{} 
     }
