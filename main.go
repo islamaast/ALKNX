@@ -84,6 +84,7 @@ var (
 	mu          sync.RWMutex
 
 	store *storage.Store
+	cfg   Settings
 )
 
 type miniTicker struct {
