@@ -21,6 +21,7 @@ import (
 type Settings struct {
 	VolumeFilterEnabled bool               `json:"volume_filter_enabled"`
 	VolumeMin          float64            `json:"volume_min"`
+	Min24hVolume       float64            `json:"min_24h_volume"`
 	RSIFilterEnabled   bool               `json:"rsi_filter_enabled"`
 	RVOLFilterEnabled  bool               `json:"rvol_filter_enabled"`
 	RVOLMultiplier     float64            `json:"rvol_multiplier"`
@@ -36,8 +37,9 @@ type Settings struct {
 var defaults = Settings{
 	VolumeFilterEnabled: false,
 	VolumeMin:           10000,
+	Min24hVolume:        1_000_000,
 	RSIFilterEnabled:    false,
-	RVOLFilterEnabled:  false,
+	RVOLFilterEnabled:   false,
 	RVOLMultiplier:      3.0,
 	RVOLByTimeframe: map[string]float64{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
@@ -81,7 +83,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	mu          sync.RWMutex
+	mu          sync.RWMatrix
 
 	store *storage.Store
 	cfg   Settings
@@ -119,6 +121,9 @@ func loadSettings() {
 				cfg.RVOLByTimeframe[k] = v
 			}
 		}
+		if cfg.Min24hVolume == 0 {
+			cfg.Min24hVolume = 1_000_000
+		}
 	} else {
 		f, _ := os.Create("settings.json")
 		enc := json.NewEncoder(f)
@@ -148,7 +153,7 @@ func ema(prev, price float64, period int) float64 {
 
 func handle(d miniTicker) {
 	price, _ := parseFloat(d.Close)
-	qv, _ := parseFloat(d.QuoteVolume)
+	qv, _ := parseFloat(d.Close)
 	sym := d.Symbol
 	mu.Lock()
 	defer mu.Unlock()
@@ -303,6 +308,9 @@ func analyze() {
 	filled := 0
 	for sym, vol := range volumes {
 		tracked++
+		if cfg.Min24hVolume > 0 && vol < cfg.Min24hVolume {
+			continue
+		}
 		b := buckets[sym]
 		if len(b) >= 2 {
 			filled++
