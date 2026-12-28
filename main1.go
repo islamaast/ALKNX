@@ -32,7 +32,7 @@ type Settings struct {
 
 var defaults = Settings{
 	VolumeFilterEnabled: true,
-	VolumeMin:           1000000,
+	VolumeMin:           10000,
 	RSIFilterEnabled:    true,
 	RVOLFilterEnabled:   true,
 	RVOLMultiplier:      20.0,
