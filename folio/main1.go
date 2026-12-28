@@ -64,8 +64,6 @@ var (
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
-		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
-		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
 	}
 	maxConnLifetime = 23 * time.Hour
 
