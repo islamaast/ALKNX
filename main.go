@@ -852,7 +852,7 @@ for _, sym := range bybitSymbols {
         var resp struct {
             Result struct {
                 List [][]string `json:"list"`
-                       } `json:"result"`
+    } `json:"result"`
       
         if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
             return
@@ -922,7 +922,7 @@ func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
                 if ex.kind == "okx" {
                     conn.WriteMessage(websocket.TextMessage, []byte("ping"))
                 } else if ex.kind == "bybit" {
-                 conn.WriteMessage(websocket.TextMessage, []byte("{"op":"ping"}"))
+         conn.WriteMessage(websocket.TextMessage, []byte(`{"op":"ping"}`))
                 } else {
                     conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
                 }
