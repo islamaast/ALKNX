@@ -27,8 +27,8 @@ var password string
 
 func initAuth() {
 	_ = godotenv.Load(".env")
-	username = os.GetEnv("SCANNER_USER")
-	password = os.GetEnv("SCANNER_PASS")
+	username = os.Getenv("SCANNER_USER")
+	password = os.Getenv("SCANNER_PASS")
 }
 
 func generateToken() string {
