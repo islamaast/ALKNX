@@ -39,16 +39,24 @@ func handleBybit(t bybitTicker) {
         buckets[t.Symbol][len(buckets[t.Symbol])-1] = last
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
-    trim(&buckets[t.Symbol], 500)
+    bucketsTmp := buckets[t.Symbol]
+    trim(&bucketsTmp, 500)
+    buckets[t.Symbol] = bucketsTmp
     pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
-    trim(&pricesHist[t.Symbol], 200)
+    pricesHistTmp := pricesHist[t.Symbol]
+    trim(&pricesHistTmp, 200)
+    pricesHist[t.Symbol] = pricesHistTmp
     volHist[t.Symbol] = append(volHist[t.Symbol], vol)
-    trim(&volHist[t.Symbol], 200)
+    volHistTmp := volHist[t.Symbol]
+    trim(&volHistTmp, 200)
+    volHist[t.Symbol] = volHistTmp
     emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
     emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
     if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
         macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
-        trim(&macdHist[t.Symbol], 200)
+        macdHistTmp := macdHist[t.Symbol]
+        trim(&macdHistTmp, 200)
+        macdHist[t.Symbol] = macdHistTmp
     }
     ensureSliceMaps(t.Symbol)
     si := sliceIndex(now)
