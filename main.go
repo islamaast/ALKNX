@@ -81,7 +81,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	mu          sync.RWmutex
+	mu          sync.RWMutex
 
 	store *storage.Store
 	cfg   Settings
