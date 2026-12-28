@@ -26,6 +26,9 @@ type faceRow struct {
 var lastAnalyze time.Time
 
 func analyze() {
+	if !historyReady {
+		return
+	}
 	// throttle: at most once per 30 seconds
 	if time.Since(lastAnalyze) < 30*time.Second {
 		return

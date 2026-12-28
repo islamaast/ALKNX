@@ -2,7 +2,6 @@ package main
 
 import (
 	"sync"
-	"time"
 )
 
 type Settings struct {
@@ -16,7 +15,6 @@ type Settings struct {
 	MinUpBuckets       int                `json:"min_up_buckets"`
 	RSIMin             float64            `json:"rsi_min"`
 	RSIMax             float64            `json:"rsi_max"`
-	MinChangePercent   float64            `json:"min_change_percent"`
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
@@ -25,27 +23,22 @@ type Settings struct {
 	AuthEnabled        bool               `json:"auth_enabled"`
 	Layer1RetentionDays int              `json:"layer1_retention_days"`
 	Layer2RetentionDays int              `json:"layer2_retention_days"`
-	MACDFast           int                `json:"macd_fast"`
-	MACDSlow           int                `json:"macd_slow"`
-	MACDSignal         int                `json:"macd_signal"`
 }
 
 var defaults = Settings{
-	VolumeFilterEnabled: true,
+	VolumeFilterEnabled: false,
 	VolumeMin:           10000,
-	RSIFilterEnabled:    true,
-	RVOLFilterEnabled:   true,
-	RVOLMultiplier:      20.0,
+	RSIFilterEnabled:    false,
+	RVOLFilterEnabled:  false,
+	RVOLMultiplier:      3.0,
 	RVOLByTimeframe: map[string]float64{
-		"1m": 20.0, "3m": 20.0, "5m": 2.5, "15m": 1.5,
+		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
 		"30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
-		"okx": 2.5, "bybit": 2.5,
 	},
 	Timeframe:           "3m",
 	MinUpBuckets:        3,
 	RSIMin:              30,
 	RSIMax:              75,
-	MinChangePercent:    2.0,
 	SoundAlert:          true,
 	MoneyInThreshold:    50000,
 	MinFreeDiskPercent:  20,
@@ -54,9 +47,6 @@ var defaults = Settings{
 	AuthEnabled:         true,
 	Layer1RetentionDays: 90,
 	Layer2RetentionDays: 90,
-	MACDFast:            12,
-	MACDSlow:            26,
-	MACDSignal:          9,
 }
 
 type exchange struct {
@@ -74,8 +64,6 @@ var (
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
-		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
-		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
 	}
 	maxConnLifetime = 23 * time.Hour
 
@@ -104,6 +92,7 @@ var (
 	sessPeakBucket = map[string]map[string]int64{} 
 	sessPeakVol    = map[string]map[string]float64{} 
 	mu             sync.RWMutex
+	historyReady   bool
 )
 
 type miniTicker struct {
