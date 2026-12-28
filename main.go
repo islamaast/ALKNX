@@ -828,56 +828,64 @@ trim(&vh, 200)
 volHist[sym] = vh
 mu.Unlock()
 atomic.AddInt64(&loaded, 1)
-    }(sym)
+}(sym)
 }
 
 // Bybit history
-            atomic.AddInt64(&loaded, 1)
-        }(inst)
-    }
+atomic.AddInt64(&loaded, 1)
+}(inst)
+}
 
-	// Bybit history
-	for _, sym := range bybitSymbols {
-		wg.Add(1)
-		go func(sym string) {
-            defer wg.Done()
-            sem <- struct{}{} 
-            defer func() { <-sem }()
+```
+// Bybit history
+for _, sym := range bybitSymbols {
+	wg.Add(1)
+	go func(sym string) {
+        defer wg.Done()
+        sem <- struct{}{}
+        defer func() { <-sem }()
 
-            u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
-            r, err := http.Get(u)
-            if err != nil {
-                return
-            }
-            b, _ := io.ReadAll(r.Body)
-            r.Body.Close()
-            var resp struct {
-                Result struct {
-                    List [][]string `json:"list"`
-                } `json:"result"`
-            }
-            if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
-                return
-            }
-            mu.Lock()
-            for _, k := range resp.Result.List {
-                ts, _ := parseFloat(k[0])
-                tsInt := int64(ts) / 1000
-                o, _ := parseFloat(k[1])
-                h, _ := parseFloat(k[2])
-                l, _ := parseFloat(k[3])
-                c, _ := parseFloat(k[4])
-                v, _ := parseFloat(k[5])
-                bk := tsInt / bucketSec
-                buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
-                pricesHist[sym] = append(pricesHist[sym], c)
-                volHist[sym] = append(volHist[sym], v)
-                emaFast[sym] = ema(emaFast[sym], c, 9)
-                emaSlow[sym] = ema(emaSlow[sym], c, 21)
-            }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
+        u := fmt.Sprint("<https://api.bybit.com/v5/market/kline?category=spot&symbol=>", sym, "&interval=", cfg.Timeframe, "&limit=50")
+        r, err := http.Get(u)
+        if err != nil {
+            return
+        }
+        b, _ := io.ReadAll(r.Body)
+        r.Body.Close()
+        var resp struct {
+            Result struct {
+                List [][]string `json:"list"`
+            } `json:"result"`
+        }
+        if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+            return
+        }
+        mu.Lock()
+        for _, k := range resp.Result.List {
+            ts, _ := parseFloat(k[0])
+            tsInt := int64(ts) / 1000
+            o, _ := parseFloat(k[1])
+            h, _ := parseFloat(k[2])
+            l, _ := parseFloat(k[3])
+            c, _ := parseFloat(k[4])
+            v, _ := parseFloat(k[5])
+            bk := tsInt / bucketSec
+            buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
+            pricesHist[sym] = append(pricesHist[sym], c)
+            volHist[sym] = append(volHist[sym], v)
+            emaFast[sym] = ema(emaFast[sym], c, 9)
+            emaSlow[sym] = ema(emaSlow[sym], c, 21)
+        }
+        b := buckets[sym]
+        trim(&b, 500)
+        buckets[sym] = b
+        ph := pricesHist[sym]
+        trim(&ph, 200)
+        pricesHist[sym] = ph
+        vh := volHist[sym]
+        trim(&vh, 200)
+        volHist[sym] = vh
+
             mu.Unlock()
             atomic.AddInt64(&loaded, 1)
         }(sym)
