@@ -18,12 +18,12 @@ type loginReq struct {
 	Pass string `json:"pass"`
 }
 
-var (
-	tokens   = map[string]time.Time{} 
-	tokenMu  sync.RWMu tex
-	username string
-	password string
-)
+var tokens = map[string]time.Time{} 
+
+var tokenMu sync.RWMu tex
+
+var username string
+var password string
 
 func initAuth() {
 	_ = godotenv.Load(".env")
