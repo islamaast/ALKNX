@@ -580,12 +580,12 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		if string(msg) == "pong" {
 			continue
 		}
-		var data interface{}))
+		var data interface{})
 		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
 			continue
 		}
 		switch v := data.(type) {
-		case map[string]interface{}):
+		case map[string]interface{}:
 			if ex.kind == "okx" {
 				if d, ok := v["data"].([]interface{})); ok {
 					for _, item := range d {
@@ -640,7 +640,7 @@ func main() {
 	loadSettings()
 
 	var err error
-	store, err = storage.New("./data")
+	store, err = storage.New("./ديتا")
 	if err != nil {
 		fmt.Print("Storage init failed: ", err, "\n")
 	} else {
