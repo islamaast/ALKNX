@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/islamaast/ALKNX/storage"
 )
 
 type Settings struct {
@@ -56,17 +58,14 @@ type exchange struct {
 }
 
 var (
-	cfg      Settings
-	tfMap    = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}
-	windowSec int64
+	cfg      Settings	tfMap    = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}	windowSec int64
 	bucketSec = int64(15)
 
 	// FIX 1: '!' must be URL-encoded as %21
 	// FIX 2: !ticker@arr DISCONTINUED Nov 18 2025 -> !miniTicker@arr
 	// FIX 3: ping every 20s, pong within 1 min
 	// FIX 4: connection dies after 24h - force reconnect before
-	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred
-	exchanges = []exchange{
+	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
 		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
@@ -74,17 +73,9 @@ var (
 	}
 	maxConnLifetime = 23 * time.Hour
 
-	tickers     = map[string]float64{} 
-	volumes     = map[string]float64{} 
-	prevVolumes = map[string]float64{} 
-	buckets     = map[string][][4]float64{} 
-	pricesHist  = map[string][]float64{} 
-	emaFast     = map[string]float64{} 
-	emaSlow     = map[string]float64{} 
-	macdHist    = map[string][]float64{} 
-	volHist     = map[string][]float64{} 
-	sessionVol  = map[string]map[string]float64{} 
-	 mu sync.RWMutex
+	tickers     = map[string]float64{} 	volumes     = map[string]float64{} 	prevVolumes = map[string]float64{} 	buckets     = map[string][][4]float64{} 	pricesHist  = map[string][]float64{} 	emaFast     = map[string]float64{} 	emaSlow     = map[string]float64{} 	macdHist    = map[string][]float64{} 	volHist     = map[string][]float64{} 	sessionVol  = map[string]map[string]float64{} 	 mu sync.RWMutex
+
+	// three-layer storage	store *storage.Store
 )
 
 type miniTicker struct {
@@ -147,19 +138,7 @@ func ema(prev, price float64, period int) float64 {
 }
 
 func handle(d miniTicker) {
-	price, _ := parseFloat(d.Close)
-	qv, _ := parseFloat(d.QuoteVolume)
-	sym := d.Symbol
-	mu.Lock()
-	defer mu.Unlock()
-	tickers[sym] = price
-	prevVolumes[sym] = volumes[sym]
-	volumes[sym] = qv
-	trackSessionVol(sym, qv)
-	now := time.Now().Unix()
-	bk := now / bucketSec
-	b := buckets[sym]
-	if len(b) == 0 || b[len(b)-1][0] != float64(bk) {
+	price, _ := parseFloat(d.Close)	qv, _ := parseFloat(d.QuoteVolume)	sym := d.Symbol	mu.Lock()	defer mu.Unlock()	tickers[sym] = price	prevVolumes[sym] = volumes[sym]	volumes[sym] = qv	trackSessionVol(sym, qv)	now := time.Now().Unix()	bk := now / bucketSec	b := buckets[sym]	if len(b) == 0 || b[len(b)-1][0] != float64(bk) {
 		b = append(b, [4]float64{float64(bk), price, price, qv})
 	} else {
 		if price < b[len(b)-1][1] {
@@ -170,15 +149,7 @@ func handle(d miniTicker) {
 		}
 		b[len(b)-1][3] = qv
 	}
-	trim(&b, int(windowSec/bucketSec))
-	buckets[sym] = b
-	ph := pricesHist[sym]
-	ph = append(ph, price)
-	trim(&ph, 200)
-	pricesHist[sym] = ph
-	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
-	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+	trim(&b, int(windowSec/bucketSec))	buckets[sym] = b	ph := pricesHist[sym]	ph = append(ph, price)	trim(&ph, 200)	pricesHist[sym] = ph	emaFast[sym] = ema(emaFast[sym], price, 9)	emaSlow[sym] = ema(emaSlow[sym], price, 21)	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
 		trim(&mh, 9)
@@ -193,6 +164,15 @@ func handle(d miniTicker) {
 		vh = append(vh, max(b[len(b)-2][3]-prevVol, 0))
 		trim(&vh, 48)
 		volHist[sym] = vh
+	}
+	// persist filtered symbols only (selective storage)	if store != nil && len(b) >= 2 {
+		if cfg.VolumeFilterEnabled {
+			if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
+				store.Buckets.Add(sym, price, qv, time.Now())
+			}
+		} else {
+			store.Buckets.Add(sym, price, qv, time.Now())
+		}
 	}
 }
 
@@ -283,8 +263,7 @@ type result struct {
 }
 
 func analyze() {
-	mu.RLock()
-	defer mu.RUnlock()
+	mu.RLock()	defer mu.RUnlock()
 	var res []result
 	tracked := 0
 	filled := 0
@@ -405,8 +384,7 @@ func trackSessionVol(sym string, qv float64) {
 }
 
 func printSessionRanking() {
-	mu.RLock()
-	defer mu.RUnlock()
+	mu.RLock()	defer mu.RUnlock()
 	totals := map[string]float64{} 
 	for _, sv := range sessionVol {
 		for sess, v := range sv {
@@ -631,6 +609,16 @@ func testBinance() bool {
 
 func main() {
 	loadSettings()
+
+	// start three-layer storage	var err error
+	store, err = storage.New("./ديتا")
+	if err != nil {
+		fmt.Print("Storage init failed: ", err, "\n")
+	} else {
+		store.Cleanup.Start()
+		fmt.Print("Three-layer storage started (buckets 90d, slices 90d, headlines forever, min 20% free disk)\n")
+	}
+
 	go loadHistory()
 
 	idx := 0
