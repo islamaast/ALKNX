@@ -20,7 +20,7 @@ type loginReq struct {
 
 var tokens = map[string]time.Time{} 
 
-var tokenMu sync.RWMu tex
+var tokenMu sync.Mu tex
 
 var username string
 var password string
@@ -67,9 +67,9 @@ func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		token := strings.TrimPrefix(auth, "Bearer ")
-		tokenMu.RLock()
+		tokenMu.Lock()
 		exp, ok := tokens[token]
-		tokenMu.RUnlock()
+		tokenMu.Unlock()
 		if !ok || time.Now().After(exp) {
 			http.Error(w, "unauthorized", 401)
 			return
