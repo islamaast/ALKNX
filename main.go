@@ -833,7 +833,7 @@ atomic.AddInt64(&loaded, 1)
 
 
 
-```
+
 // Bybit history
 for _, sym := range bybitSymbols {
 	wg.Add(1)
@@ -853,7 +853,7 @@ for _, sym := range bybitSymbols {
             Result struct {
                 List [][]string `json:"list"`
                        } `json:"result"`
-         } `json:"result"`
+      
         if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
             return
         }
