@@ -31,11 +31,11 @@ type Settings struct {
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
-	AuthUsername string `json:"auth_username"`
-	AuthPassword string `json:"auth_password"`
-	AuthEnabled  bool   `json:"auth_enabled"`
-	Layer1RetentionDays int `json:"layer1_retention_days"`
-	Layer2RetentionDays int `json:"layer2_retention_days"`
+	AuthUsername       string             `json:"auth_username"`
+	AuthPassword       string             `json:"auth_password"`
+	AuthEnabled        bool               `json:"auth_enabled"`
+	Layer1RetentionDays int              `json:"layer1_retention_days"`
+	Layer2RetentionDays int              `json:"layer2_retention_days"`
 }
 
 var defaults = Settings{
