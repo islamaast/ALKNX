@@ -855,7 +855,7 @@ for _, sym := range bybitSymbols {
         var resp struct {
             Result struct {
                 List [][]string `json:"list"`
-            } `json:"result"
+                       } `json:"result"`
         }
         if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
             return
