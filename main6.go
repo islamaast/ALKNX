@@ -1,5 +1,17 @@
 package main
 
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
 func toOKXInst(sym string) string {
 	if strings.HasSuffix(sym, "USDT") && len(sym) > 4 {
 		return sym[:len(sym)-4] + "-USDT"
@@ -132,9 +144,15 @@ func loadHistory() {
                 emaFast[sym] = ema(emaFast[sym], c, 9)
                 emaSlow[sym] = ema(emaSlow[sym], c, 21)
             }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
+            bucketsTmp := buckets[sym]
+            trim(&bucketsTmp, 500)
+            buckets[sym] = bucketsTmp
+            pricesHistTmp := pricesHist[sym]
+            trim(&pricesHistTmp, 200)
+            pricesHist[sym] = pricesHistTmp
+            volHistTmp := volHist[sym]
+            trim(&volHistTmp, 200)
+            volHist[sym] = volHistTmp
             mu.Unlock()
             atomic.AddInt64(&loaded, 1)
         }(sym)
@@ -176,9 +194,15 @@ func loadHistory() {
                 emaFast[sym] = ema(emaFast[sym], c, 9)
                 emaSlow[sym] = ema(emaSlow[sym], c, 21)
             }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
+            bucketsTmp := buckets[sym]
+            trim(&bucketsTmp, 500)
+            buckets[sym] = bucketsTmp
+            pricesHistTmp := pricesHist[sym]
+            trim(&pricesHistTmp, 200)
+            pricesHist[sym] = pricesHistTmp
+            volHistTmp := volHist[sym]
+            trim(&volHistTmp, 200)
+            volHist[sym] = volHistTmp
             mu.Unlock()
             atomic.AddInt64(&loaded, 1)
         }(inst)
@@ -212,8 +236,8 @@ func loadHistory() {
                 o, _ := parseFloat(k[1])
                 h, _ := parseFloat(k[2])
                 l, _ := parseFloat(k[3])
-                c, _ := parseFloat(k[4])
-                v, _ := parseFloat(k[5])
+                c, _ := parseFloat(fmt.Sprint(k[4]))
+                v, _ := parseFloat(fmt.Sprint(k[5]))
                 bk := tsInt / bucketSec
                 buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
                 pricesHist[sym] = append(pricesHist[sym], c)
@@ -221,9 +245,15 @@ func loadHistory() {
                 emaFast[sym] = ema(emaFast[sym], c, 9)
                 emaSlow[sym] = ema(emaSlow[sym], c, 21)
             }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
+            bucketsTmp := buckets[sym]
+            trim(&bucketsTmp, 500)
+            buckets[sym] = bucketsTmp
+            pricesHistTmp := pricesHist[sym]
+            trim(&pricesHistTmp, 200)
+            pricesHist[sym] = pricesHistTmp
+            volHistTmp := volHist[sym]
+            trim(&volHistTmp, 200)
+            volHist[sym] = volHistTmp
             mu.Unlock()
             atomic.AddInt64(&loaded, 1)
         }(sym)
