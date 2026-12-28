@@ -20,7 +20,7 @@ type loginReq struct {
 
 var tokens = map[string]time.Time{} 
 
-var tokenMu sync.Mu tex
+var tokenMu sync.Mutex
 
 var username string
 var password string
