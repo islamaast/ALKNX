@@ -15,7 +15,7 @@ func main() {
 	defer storeDB.Close()
 
 	loadSettings()
-	go loadHistory()
+	loadHistory()
 	go cleanupLoop(nil)
 
 	go func() {
