@@ -11,7 +11,7 @@ import (
 const windowHours = 3
 
 type Window struct {
-	mu      sync.RWmutex
+	mu      sync.RWMutex
 	buckets map[string][]Bucket // symbol -> buckets, newest last
 }
 
