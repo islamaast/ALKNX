@@ -6,18 +6,6 @@ import (
 	"time"
 )
 
-type okxTicker struct {
-	InstId string `json:"instId"`
-	Last   string `json:"last"`
-	Vol24h string `json:"vol24h"`
-}
-
-type bybitTicker struct {
-	Symbol      string `json:"symbol"`
-	LastPrice   string `json:"lastPrice"`
-	Turnover24h string `json:"turnover24h"`
-}
-
 func loadSettings() {
 	cfg = defaults
 	if f, err := os.Open("settings.json"); err == nil {
