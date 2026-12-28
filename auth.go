@@ -9,31 +9,26 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 type loginReq struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-type tokenResp struct {
-	Token string `json:"token"`
+	User string `json:"user"`
+	Pass string `json:"pass"`
 }
 
 var (
 	tokens   = map[string]time.Time{} 
-	tokenMu  sync.RWMutex
-	authUser string
-	authPass string
+	tokenMu  sync.RW Mutex
+	username string
+	password string
 )
 
-func loadAuthEnv() {
-	authUser = os.environ["AUTH_USER"]
-	authPass = os.environ["AUTH_PASS"]
-	if authUser == "" || authPass == "" {
-		fmt.Print("AUTH_USER or AUTH_PASS not set in environment\n")
-		os.Exit(1)
-	}
+func initAuth() {
+	_ = godotenv.Load(".env")
+	username = os.GetEnv("SCANNER_USER")
+	password = os.GetEnv("SCANNER_PASS")
 }
 
 func generateToken() string {
@@ -52,7 +47,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", 400)
 		return
 	}
-	if req.Username != authUser || req.Password != authPass {
+	if req.User != username || req.Pass != password {
 		http.Error(w, "unauthorized", 401)
 		return
 	}
@@ -61,15 +56,11 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	tokens[token] = time.Now().Add(30 * 24 * time.Hour)
 	tokenMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(tokenResp{Token: token})
+	json.NewEncoder(w).Encode(map[string]string{"token": token})
 }
 
-func authMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/login") {
-			next.ServeHTTP(w, r)
-			return
-		}
+func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
 		if !strings.HasPrefix(auth, "Bearer ") {
 			http.Error(w, "unauthorized", 401)
@@ -83,6 +74,6 @@ func authMiddleware(next http.Handler) http.Handler {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		next.ServeHTTP(w, r)
-	})
+		next(w, r)
+	}
 }
