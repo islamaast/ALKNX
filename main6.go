@@ -45,6 +45,7 @@ func loadBinanceSymbols() {
 	binanceSymbols = symbols
 }
 
+// loadOKXSymbols and loadBybitSymbols kept for emergency fallback only
 func loadOKXSymbols() {
 	resp, err := http.Get("https://www.okx.com/api/v5/public/instruments?instType=SPOT")
 	if err != nil {
@@ -220,7 +221,6 @@ func loadHistory() {
 	var wg sync.WaitGroup
 	var loaded int64
 
-	// Load Binance only, in batches of 50, feeding filters as we go
 	batchSize := 50
 	for start := 0; start < len(binanceSymbols); start += batchSize {
 		end := start + batchSize
@@ -236,7 +236,6 @@ func loadHistory() {
 				defer func() { <-sem }()
 				b, p, v, ok := fetchKlines(sym)
 				if !ok {
-					// fallback to OKX then Bybit for this symbol
 					go fallbackSymbol(sym)
 					return
 				}
@@ -252,14 +251,14 @@ func loadHistory() {
 		fmt.Print("Binance loaded ", loaded, "/", len(binanceSymbols), "\n")
 		go analyze()
 	}
-
-	// After Binance done, load fallback lists for any still-missing symbols
-	loadOKXSymbols()
-	loadBybitSymbols()
-	fmt.Print("Fallback lists ready: OKX=", len(okxSymbols), " Bybit=", len(bybitSymbols), "\n")
+	fmt.Print("Binance history load complete\n")
 }
 
 func fallbackSymbol(sym string) {
+	// Only used per-symbol when Binance REST fails for that symbol
+	if len(okxSymbols) == 0 {
+		loadOKXSymbols()
+	}
 	okxSet := map[string]string{} 
 	for _, inst := range okxSymbols {
 		okxSet[strings.ReplaceAll(inst, "-", "")] = inst
@@ -270,6 +269,9 @@ func fallbackSymbol(sym string) {
 			storeHistory(sym, b, p, v)
 			return
 		}
+	}
+	if len(bybitSymbols) == 0 {
+		loadBybitSymbols()
 	}
 	bybitSet := map[string]bool{} 
 	for _, s := range bybitSymbols {
