@@ -1,5 +1,12 @@
 package main
 
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
 func main() {
 	if err := openStore("."); err != nil {
 		fmt.Print("openStore error: ", err, "\n")
