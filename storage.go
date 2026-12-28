@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -181,54 +180,6 @@ func saveHeadline(h HeadlineRow) {
 	)
 	if err != nil {
 		fmt.Print("store headline err: ", err, "\n")
-	}
-}
-
-// cleanupLoop enforces the rolling windows and the free-disk floor.
-func cleanupLoop(stop <-chan struct{}) {
-	ticker := time.NewTicker(24 * time.Hour)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ticker.C:
-			enforceRetention()
-		case <-stop:
-			return
-		}
-	}
-}
-
-func enforceRetention() {
-	if storeDB == nil {
-		return
-	}
-	// Layer 1: buckets older than 90 days (3 months).
-	cut1 := time.Now().Add(-90 * 24 * time.Hour).Unix()
-	storeMu.Lock()
-	storeDB.Exec(`DELETE FROM buckets WHERE ts < ?`, cut1)
-	// Layer 2: aggregates older than 90 days (3 months).
-	cut2 := time.Now().Add(-90 * 24 * time.Hour).Format("2006-01-02")
-	storeDB.Exec(`DELETE FROM session_aggs WHERE date < ?`, cut2)
-	storeMu.Unlock()
-
-	// Disk floor: if free space below threshold, purge oldest buckets in batches.
-	for {
-		free, total := diskFreeRatio()
-		if free >= cfg.MinFreeDiskPercent || total == 0 {
-			break
-		}
-		storeMu.Lock()
-		res, err := storeDB.Exec(`DELETE FROM buckets WHERE ts = (SELECT MIN(ts) FROM buckets)`)
-		storeMu.Unlock()
-		if err != nil {
-			fmt.Print("disk purge err: ", err, "\n")
-			break
-		}
-		n, _ := res.RowsAffected()
-		if n == 0 {
-			break
-		}
-		fmt.Print("disk below floor, purged oldest bucket batch\n")
 	}
 }
 
