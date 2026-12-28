@@ -88,8 +88,8 @@ func handle(t miniTicker) {
     volHistTmp := volHist[t.Symbol]
     trim(&volHistTmp, 200)
     volHist[t.Symbol] = volHistTmp
-    emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
-    emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
+    emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, cfg.MACDFast)
+    emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, cfg.MACDSlow)
     if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
         macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
         macdHistTmp := macdHist[t.Symbol]
@@ -184,8 +184,8 @@ func handleOKX(t okxTicker) {
     volHistTmp := volHist[sym]
     trim(&volHistTmp, 200)
     volHist[sym] = volHistTmp
-    emaFast[sym] = ema(emaFast[sym], price, 9)
-    emaSlow[sym] = ema(emaSlow[sym], price, 21)
+    emaFast[sym] = ema(emaFast[sym], price, cfg.MACDFast)
+    emaSlow[sym] = ema(emaSlow[sym], price, cfg.MACDSlow)
     if emaFast[sym] != 0 && emaSlow[sym] != 0 {
         macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
         macdHistTmp := macdHist[sym]
