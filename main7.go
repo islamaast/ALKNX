@@ -1,5 +1,7 @@
 package main
 
+import "github.com/gorilla/websocket"
+
 func subscribe(conn *websocket.Conn, ex exchange) {
 	if ex.kind == "okx" {
 		args := make([]map[string]string, 0, len(okxSymbols))
