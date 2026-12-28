@@ -831,9 +831,7 @@ atomic.AddInt64(&loaded, 1)
 }(sym)
 }
 
-// Bybit history
-atomic.AddInt64(&loaded, 1)
-}(inst)
+
 }
 
 ```
