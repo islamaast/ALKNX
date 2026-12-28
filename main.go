@@ -19,18 +19,18 @@ import (
 )
 
 type Settings struct {
-	VolumeFilterEnabled bool                   `json:"volume_filter_enabled"`
-	VolumeMin          float64                `json:"volume_min"`
-	RSIFilterEnabled   bool                   `json:"rsi_filter_enabled"`
-	RVOLFilterEnabled  bool                   `json:"rvol_filter_enabled"`
-	RVOLMultiplier     float64                `json:"rvol_multiplier"`
-	RVOLByTimeframe    map[string]float64     `json:"rvol_by_timeframe"`
-	Timeframe          string                 `json:"timeframe"`
-	MinUpBuckets       int                    `json:"min_up_buckets"`
-	RSIMin             float64                `json:"rsi_min"`
-	RSIMax             float64                `json:"rsi_max"`
-	SoundAlert         bool                   `json:"sound_alert"`
-	MoneyInThreshold   float64                `json:"money_in_threshold"`
+	VolumeFilterEnabled bool               `json:"volume_filter_enabled"`
+	VolumeMin          float64            `json:"volume_min"`
+	RSIFilterEnabled   bool               `json:"rsi_filter_enabled"`
+	RVOLFilterEnabled  bool               `json:"rvol_filter_enabled"`
+	RVOLMultiplier     float64            `json:"rvol_multiplier"`
+	RVOLByTimeframe    map[string]float64 `json:"rvol_by_timeframe"`
+	Timeframe          string             `json:"timeframe"`
+	MinUpBuckets       int                `json:"min_up_buckets"`
+	RSIMin             float64            `json:"rsi_min"`
+	RSIMax             float64            `json:"rsi_max"`
+	SoundAlert         bool               `json:"sound_alert"`
+	MoneyInThreshold   float64            `json:"money_in_threshold"`
 }
 
 var defaults = Settings{
@@ -58,24 +58,32 @@ type exchange struct {
 }
 
 var (
-	cfg      Settings	tfMap    = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}	windowSec int64
-	bucketSec = int64(15)
-
-	// FIX 1: '!' must be URL-encoded as %21
-	// FIX 2: !ticker@arr DISCONTINUED Nov 18 2025 -> !miniTicker@arr
-	// FIX 3: ping every 20s, pong within 1 min
-	// FIX 4: connection dies after 24h - force reconnect before
-	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred	exchanges = []exchange{
+	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
 		{"OKX", "wss://ws.okx.com/ws/v5/public", "okx"},
 		{"Bybit", "wss://stream.bybit.com/v5/public/spot", "bybit"},
 	}
 	maxConnLifetime = 23 * time.Hour
+	tfMap           = map[string]int64{"1m": 60, "3m": 180, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "2h": 7200, "4h": 14400}
+	windowSec       int64
+	bucketSec       = int64(15)
+)
 
-	tickers     = map[string]float64{} 	volumes     = map[string]float64{} 	prevVolumes = map[string]float64{} 	buckets     = map[string][][4]float64{} 	pricesHist  = map[string][]float64{} 	emaFast     = map[string]float64{} 	emaSlow     = map[string]float64{} 	macdHist    = map[string][]float64{} 	volHist     = map[string][]float64{} 	sessionVol  = map[string]map[string]float64{} 	 mu sync.RWMutex
+var (
+	tickers     = map[string]float64{})
+	volumes     = map[string]float64{})
+	prevVolumes = map[string]float64{})
+	buckets     = map[string][][4]float64{})
+	pricesHist  = map[string][]float64{})
+	emaFast     = map[string]float64{})
+	emaSlow     = map[string]float64{})
+	macdHist    = map[string][]float64{})
+	volHist     = map[string][]float64{})
+	sessionVol  = map[string]map[string]float64{})
+	mu          sync.RWMuxtex)
 
-	// three-layer storage	store *storage.Store
+	store *storage.Store
 )
 
 type miniTicker struct {
@@ -138,7 +146,19 @@ func ema(prev, price float64, period int) float64 {
 }
 
 func handle(d miniTicker) {
-	price, _ := parseFloat(d.Close)	qv, _ := parseFloat(d.QuoteVolume)	sym := d.Symbol	mu.Lock()	defer mu.Unlock()	tickers[sym] = price	prevVolumes[sym] = volumes[sym]	volumes[sym] = qv	trackSessionVol(sym, qv)	now := time.Now().Unix()	bk := now / bucketSec	b := buckets[sym]	if len(b) == 0 || b[len(b)-1][0] != float64(bk) {
+	price, _ := parseFloat(d.Close)
+	qv, _ := parseFloat(d.QuoteVolume)
+	sym := d.Symbol
+	mu.Lock()
+	defer mu.Unlock()
+	tickers[sym] = price
+	prevVolumes[sym] = volumes[sym]
+	volumes[sym] = qv
+	trackSessionVol(sym, qv)
+	now := time.Now().Unix()
+	bk := now / bucketSec
+	b := buckets[sym]
+	if len(b) == 0 || b[len(b)-1][0] != float64(bk) {
 		b = append(b, [4]float64{float64(bk), price, price, qv})
 	} else {
 		if price < b[len(b)-1][1] {
@@ -149,7 +169,15 @@ func handle(d miniTicker) {
 		}
 		b[len(b)-1][3] = qv
 	}
-	trim(&b, int(windowSec/bucketSec))	buckets[sym] = b	ph := pricesHist[sym]	ph = append(ph, price)	trim(&ph, 200)	pricesHist[sym] = ph	emaFast[sym] = ema(emaFast[sym], price, 9)	emaSlow[sym] = ema(emaSlow[sym], price, 21)	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+	trim(&b, int(windowSec/bucketSec))
+	buckets[sym] = b
+	ph := pricesHist[sym]
+	ph = append(ph, price)
+	trim(&ph, 200)
+	pricesHist[sym] = ph
+	emaFast[sym] = ema(emaFast[sym], price, 9)
+	emaSlow[sym] = ema(emaSlow[sym], price, 21)
+	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
 		trim(&mh, 9)
@@ -165,7 +193,7 @@ func handle(d miniTicker) {
 		trim(&vh, 48)
 		volHist[sym] = vh
 	}
-	// persist filtered symbols only (selective storage)	if store != nil && len(b) >= 2 {
+	if store != nil && len(b) >= 2 {
 		if cfg.VolumeFilterEnabled {
 			if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
 				store.Buckets.Add(sym, price, qv, time.Now())
@@ -263,7 +291,8 @@ type result struct {
 }
 
 func analyze() {
-	mu.RLock()	defer mu.RUnlock()
+	mu.RLock()
+	defer mu.RUnlock()
 	var res []result
 	tracked := 0
 	filled := 0
@@ -320,7 +349,7 @@ func analyze() {
 		jump := volumes[sym] - prevVolumes[sym]
 		var moneyIn string
 		if jump >= cfg.MoneyInThreshold {
-			if jump < 1_000_000 {
+			if jump < 1000000 {
 				moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
 			} else {
 				moneyIn = fmt.Sprint("Money In: ", jump/1e6, "M")
@@ -378,14 +407,15 @@ func sessionOf(t time.Time) string {
 func trackSessionVol(sym string, qv float64) {
 	sess := sessionOf(time.Now())
 	if sessionVol[sym] == nil {
-		sessionVol[sym] = map[string]float64{} 
+		sessionVol[sym] = map[string]float64{})
 	}
 	sessionVol[sym][sess] += qv
 }
 
 func printSessionRanking() {
-	mu.RLock()	defer mu.RUnlock()
-	totals := map[string]float64{} 
+	mu.RLock()
+	defer mu.RUnlock()
+	totals := map[string]float64{})
 	for _, sv := range sessionVol {
 		for sess, v := range sv {
 			totals[sess] += v
@@ -427,7 +457,7 @@ func loadHistory() {
 		} `json:"symbols"`
 	}
 	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-	symbols := []string{} 
+	symbols := []string{})
 	for _, s := range info.Symbols {
 		if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
 			symbols = append(symbols, s.Symbol)
@@ -442,7 +472,7 @@ func loadHistory() {
 		}
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
-		var klines [][]interface{} 
+		var klines [][]interface{}))
 		json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
 		mu.Lock()
 		for _, c := range klines {
@@ -518,7 +548,6 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 	subscribe(conn, ex)
 	startPinger(conn, ex, stop)
 
-	// If stop is signaled, close conn so ReadMessage returns
 	go func() {
 		<-stop
 		conn.Close()
@@ -551,14 +580,14 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		if string(msg) == "pong" {
 			continue
 		}
-		var data interface{} 
+		var data interface{}))
 		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
 			continue
 		}
 		switch v := data.(type) {
-		case map[string]interface{}:
+		case map[string]interface{}):
 			if ex.kind == "okx" {
-				if d, ok := v["data"].([]interface {}); ok {
+				if d, ok := v["data"].([]interface{})); ok {
 					for _, item := range d {
 						b, _ := json.Marshal(item)
 						var t okxTicker
@@ -568,7 +597,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else if ex.kind == "bybit" {
-				if d, ok := v["data"].(map[string]interface {}); ok {
+				if d, ok := v["data"].(map[string]interface{})); ok {
 					b, _ := json.Marshal(d)
 					var t bybitTicker
 					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -582,7 +611,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					handle(t)
 				}
 			}
-		case []interface{}:
+		case []interface{}):
 			for _, item := range v {
 				b, _ := json.Marshal(item)
 				var t miniTicker
@@ -610,8 +639,8 @@ func testBinance() bool {
 func main() {
 	loadSettings()
 
-	// start three-layer storage	var err error
-	store, err = storage.New("./ديتا")
+	var err error
+	store, err = storage.New("./data")
 	if err != nil {
 		fmt.Print("Storage init failed: ", err, "\n")
 	} else {
@@ -629,7 +658,6 @@ func main() {
 		ex := exchanges[idx]
 		stop := make(chan struct{})
 
-		// When on a non-Binance exchange, test Binance every 60s
 		if ex.kind != "binance" {
 			go func() {
 				ticker := time.NewTicker(60 * time.Second)
@@ -638,7 +666,7 @@ func main() {
 					select {
 					case <-ticker.C:
 						if testBinance() {
-							fmt.Print("Binance is back online, switching back...\n")
+							fmt.Print("Binance is back, switching...\n")
 							close(stop)
 							return
 						}
@@ -650,9 +678,8 @@ func main() {
 		}
 
 		err := runConn(ex, stop)
-		if err != nil {
-			fmt.Print("Connection error on ", ex.name, ": ", err, "\n")
-		}
+		fmt.Print(ex.name, " disconnected: ", err, "\n")
 		idx++
+		time.Sleep(3 * time.Second)
 	}
 }
