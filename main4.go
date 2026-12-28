@@ -1,5 +1,10 @@
 package main
 
+import (
+	"strings"
+	"time"
+)
+
 // handleBybit is the Bybit-specific path with its own criteria (separate from Binance and OKX).
 func handleBybit(t bybitTicker) {
     price, err := parseFloat(t.LastPrice)
@@ -23,7 +28,7 @@ func handleBybit(t bybitTicker) {
         buckets[t.Symbol] = append(b, [4]float64{float64(bk), price, price, vol})
         saveBucket(t.Symbol, bk, price, price, vol)
     } else {
-        last := &buckets[t.Symbol][len(buckets[t.Symbol])-1]
+        last := buckets[t.Symbol][len(buckets[t.Symbol])-1]
         if price < last[1] {
             last[1] = price
         }
@@ -31,6 +36,7 @@ func handleBybit(t bybitTicker) {
             last[2] = price
         }
         last[3] = vol
+        buckets[t.Symbol][len(buckets[t.Symbol])-1] = last
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
     trim(&buckets[t.Symbol], 500)
