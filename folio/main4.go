@@ -1,3 +1,4 @@
+package main
 
 // handleBybit is the Bybit-specific path with its own criteria (separate from Binance and OKX).
 func handleBybit(t bybitTicker) {

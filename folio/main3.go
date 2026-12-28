@@ -1,3 +1,4 @@
+package main
 
 // activeRVOL returns the RVOL multiplier for the current timeframe (Binance default path).
 func activeRVOL() float64 {

@@ -1,3 +1,4 @@
+package main
 
 type okxTicker struct {
 	InstId string `json:"instId"`
