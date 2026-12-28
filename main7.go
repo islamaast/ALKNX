@@ -73,33 +73,11 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		}
 		switch v := data.(type) {
 		case map[string]interface{}:
-			if ex.kind == "okx" {
-				d, ok := v["data"].([]interface{})
-				if ok {
-					for _, item := range d {
-						b, _ := json.Marshal(item)
-						var t okxTicker
-						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.InstId != "" {
-							handleOKX(t)
-						}
-					}
-				}
-			} else if ex.kind == "bybit" {
-				d, ok := v["data"].(map[string]interface{})
-				if ok {
-					b, _ := json.Marshal(d)
-					var t bybitTicker
-					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-						handleBybit(t)
-					}
-				}
-			} else {
-				atomic.StoreInt64(&lastBinanceData, time.Now().UnixNano())
-				b, _ := json.Marshal(v)
-				var t miniTicker
-				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-					handle(t)
-				}
+			atomic.StoreInt64(&lastBinanceData, time.Now().UnixNano())
+			b, _ := json.Marshal(v)
+			var t miniTicker
+			if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+				handle(t)
 			}
 		case []interface{}:
 			atomic.StoreInt64(&lastBinanceData, time.Now().UnixNano())
@@ -142,13 +120,7 @@ func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
 		for {
 			select {
 			case <-ticker.C:
-				if ex.kind == "okx" {
-					conn.WriteMessage(websocket.TextMessage, []byte("ping"))
-				} else if ex.kind == "bybit" {
-					conn.WriteMessage(websocket.TextMessage, []byte(`{"op":"ping"}`))
-				} else {
-					conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
-				}
+				conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
 			case <-stop:
 				return
 			}
