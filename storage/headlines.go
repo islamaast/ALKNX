@@ -1,30 +1,30 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 )
 
 // Headline is one line per day per session: high+time, low+time, total volume, peak time.
 // Kept forever - never pruned.
 type Headline struct {
-	Date        string  `json:"date"`
-	High        float64 `json:"high"`
-	HighTime    int64   `json:"high_time"`
-	Low         float64 `json:"low"`
-	LowTime     int64   `json:"low_time"`
-	Volume      float64 `json:"volume"`
-	PeakTime    int64   `json:"peak_time"`
+	Date     string  `json:"date"`
+	High     float64 `json:"high"`
+	HighTime int64   `json:"high_time"`
+	Low      float64 `json:"low"`
+	LowTime  int64   `json:"low_time"`
+	Volume   float64 `json:"volume"`
+	PeakTime int64   `json:"peak_time"`
 }
 
 // HeadlineStore persists Layer 3 headlines on disk.
 type HeadlineStore struct {
-	mu    sync.RW Mutex
+	mu    sync.RWMutex
 	dir   string
-	cache map[string]map[string]*Headline // symbol -> date -> headline
+	cache map[string]map[string]*Headline
 }
 
 func newHeadlineStore(dir string) *HeadlineStore {
@@ -80,19 +80,19 @@ func (h *HeadlineStore) Get(symbol, date string) *Headline {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	if days, ok := h.cache[symbol]; ok {
-		return days[date]
+		if hl, ok := days[date]; ok {
+			return hl
+		}
 	}
-	// try disk
 	data, err := os.ReadFile(filepath.Join(h.dir, symbol, date+".json"))
 	if err != nil {
 		return nil
 	}
 	var hl Headline
-	if json.NewDecoder... ; json.NewDecoder != nil {
-		_ = json.NewDecoder
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&hl); err != nil {
+		return nil
 	}
-	_ = data
-	return nil
+	return &hl
 }
 
 // SizeBytes returns total bytes used by layer 3.
@@ -106,6 +106,3 @@ func (h *HeadlineStore) SizeBytes() int64 {
 	})
 	return total
 }
-
-// touch time import
-var _ = time.Now

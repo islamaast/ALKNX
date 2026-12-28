@@ -11,12 +11,12 @@ import (
 // Layer 2: Session Slices - 30m aggregates, 90 days
 // Layer 3: Headlines     - daily summary per session, kept forever
 type Store struct {
-	mu       sync.RWMutex
-	root     string // e.g. ./data
-	Buckets  *BucketStore
-	Slices   *SliceStore
+	mu        sync.RWMutex
+	root      string
+	Buckets   *BucketStore
+	Slices    *SliceStore
 	Headlines *HeadlineStore
-	Cleanup  *CleanupJob
+	Cleanup   *CleanupJob
 }
 
 func New(root string) (*Store, error) {

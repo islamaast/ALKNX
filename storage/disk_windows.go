@@ -1,10 +1,7 @@
 //go:build windows
 package storage
 
-import (
-	"syscall"
-	"unsafe"
-)
+import "syscall"
 
 type syscallStat struct {
 	Total uint64
@@ -17,17 +14,11 @@ func statDisk(path string, st *syscallStat) error {
 		root = root[:2] + "\\"
 	}
 	var free, total, avail uint64
-	kernel32 := syscall.NewLazyDLL("kernel32.dll")
-	proc := kernel32.NewProc("GetDiskFreeSpaceExW")
-	r, _, err := proc.Call(
-		0,
-		0,
-		0,
-		0,
-	)
-	_ = r
-	_ = err
-	_ = unsafe.Sizeof(0)
-	// fallback: use syscall directly
-	return syscall.GetDiskFreeSpaceEx(syscall.StringToUTF16Ptr(root), &free, &total, &avail)
+	err := syscall.GetDiskFreeSpaceEx(syscall.StringToUTF16Ptr(root), &free, &total, &avail)
+	if err != nil {
+		return err
+	}
+	st.Free = free
+	st.Total = total
+	return nil
 }

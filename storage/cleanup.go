@@ -22,7 +22,7 @@ const (
 type CleanupJob struct {
 	store  *Store
 	stopCh chan struct{}
-	mu     sync. Mutex
+	mu     sync.RW Mutex
 	last   time.Time
 }
 
@@ -33,7 +33,6 @@ func newCleanupJob(s *Store) *CleanupJob {
 // Start begins the background cleanup loop. Non-blocking.
 func (c *CleanupJob) Start() {
 	go func() {
-		// run once immediately on start
 		c.run()
 		ticker := time.NewTicker(cleanupInterval)
 		defer ticker.Stop()
@@ -57,16 +56,13 @@ func (c *CleanupJob) run() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// flush everything first
 	_ = c.store.Buckets.Flush()
 	_ = c.store.Slices.Flush()
 	_ = c.store.Headlines.Flush()
 
-	// 1. standard 90-day prune on layers 1 and 2
 	n1, _ := c.store.Buckets.Prune(bucketKeepDays)
 	n2, _ := c.store.Slices.Prune(sliceKeepDays)
 
-	// 2. enforce 20% minimum free disk - emergency purge if needed
 	free, err := DiskFreePercent(c.store.root)
 	if err == nil && free < minFreeDiskPercent {
 		log.Printf("[cleanup] free disk %.1f%% < 20%%, emergency purge started", free)
@@ -86,19 +82,16 @@ func (c *CleanupJob) emergencyPurge() {
 		if err != nil || free >= minFreeDiskPercent {
 			return
 		}
-		// try layer 1 first
-		removed, _ := c.store.Buckets.Prune(1) // keep only 1 day -> deletes everything older
+		removed, _ := c.store.Buckets.Prune(1)
 		if removed > 0 {
 			log.Printf("[cleanup] emergency: removed %d oldest bucket day(s)", removed)
 			continue
 		}
-		// layer 1 exhausted, try layer 2
 		removed, _ = c.store.Slices.Prune(1)
 		if removed > 0 {
 			log.Printf("[cleanup] emergency: removed %d oldest slice day(s)", removed)
 			continue
 		}
-		// nothing left to delete
 		log.Printf("[cleanup] emergency: no more deletable data; headlines preserved")
 		return
 	}
@@ -106,7 +99,7 @@ func (c *CleanupJob) emergencyPurge() {
 
 // LastRun returns when the cleanup last executed.
 func (c *CleanupJob) LastRun() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.last
 }

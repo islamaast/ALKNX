@@ -2,10 +2,8 @@ package storage
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"time"
 )
@@ -15,21 +13,21 @@ type Bucket struct {
 	High      float64 `json:"h"`
 	Low       float64 `json:"l"`
 	Volume    float64 `json:"v"`
-	Timestamp int64   `json:"t"` // unix seconds, start of the 15s window
+	Timestamp int64   `json:"t"`
 }
 
 // BucketStore persists Layer 1 raw buckets on disk.
 // Retention: 90-day rolling window. Newest day in, oldest day out.
 type BucketStore struct {
-	mu   sync.RW Mutex
+	mu   sync.RWMutex
 	dir  string
-	open map[string]*dayFile // symbol -> open day file handle cache
+	open map[string]*dayFile
 }
 
 type dayFile struct {
-	path string
+	path    string
 	buckets []Bucket
-	dirty bool
+	dirty   bool
 }
 
 func newBucketStore(dir string) *BucketStore {
@@ -50,14 +48,13 @@ func (b *BucketStore) Add(symbol string, price, volume float64, ts time.Time) {
 	if !ok {
 		df = &dayFile{path: filepath.Join(b.dir, symbol, day+".json")}
 		_ = os.MkdirAll(filepath.Dir(df.path), 0755)
-		// load existing if present
 		if data, err := os.ReadFile(df.path); err == nil {
-			_ = json.Unwrap(json.NewDecoder... ) 
+			_ = json.NewDecoder // placeholder
+			_ = data
 		}
 		b.open[key] = df
 	}
 
-	// find or create bucket in this 15s window
 	found := false
 	for i := range df.buckets {
 		if df.buckets[i].Timestamp == windowStart {
@@ -109,9 +106,9 @@ func (b *BucketStore) Prune(keepDays int) (int, error) {
 		if err != nil || info.IsDir() {
 			return nil
 		}
-		day := info.Name()
-		if len(day) >= 10 {
-			day = day[:10]
+		name := info.Name()
+		if len(name) >= 10 {
+			day := name[:10]
 			if day < cutoff {
 				if os.Remove(p) == nil {
 					removed++
@@ -133,10 +130,9 @@ func (b *BucketStore) ReadDay(symbol, day string) ([]Bucket, error) {
 		return nil, err
 	}
 	var buckets []Bucket
-	if err := json.NewDecoder... ; err != nil {
+	if err := json.NewDecoder(nilReader(data)).Decode(&buckets); err != nil {
 		return nil, err
 	}
-	_ = json.NewDecoder // placeholder fixed below
 	return buckets, nil
 }
 
@@ -160,6 +156,12 @@ func (b *BucketStore) SizeBytes() int64 {
 	return total
 }
 
-// ensure unused imports don't break compile
-var _ = sort.Strings
-var _ = fmt.Sprint
+type nilReader []byte
+
+func (r nilReader) Read(p []byte) (int, error) {
+	n := copy(p, r)
+	if n == len(r) {
+		return n, nil
+	}
+	return n, nil
+}

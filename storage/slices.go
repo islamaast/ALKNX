@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,21 +11,21 @@ import (
 
 // Slice is a 30-minute session aggregate.
 type Slice struct {
-	Open      float64 `json:"o"`
-	High      float64 `json:"h"`
-	Low       float64 `json:"l"`
-	Close     float64 `json:"c"`
-	Volume    float64 `json:"v"`
-	BucketCount int   `json:"n"`
-	Timestamp int64   `json:"t"` // unix seconds, start of the 30m window
+	Open        float64 `json:"o"`
+	High        float64 `json:"h"`
+	Low         float64 `json:"l"`
+	Close       float64 `json:"c"`
+	Volume      float64 `json:"v"`
+	BucketCount int     `json:"n"`
+	Timestamp   int64   `json:"t"`
 }
 
 // SliceStore persists Layer 2 session slices on disk.
-// Retention: 90 days. Used for session comparison and timeframe aggregation.
+// Retention: 90 days.
 type SliceStore struct {
-	mu    sync.RW Mutex
-	dir   string
-	open  map[string]*sliceDay
+	mu   sync.RWMutex
+	dir  string
+	open map[string]*sliceDay
 }
 
 type sliceDay struct {
@@ -52,8 +53,10 @@ func (s *SliceStore) Add(symbol string, sl Slice) {
 		df = &sliceDay{path: filepath.Join(s.dir, symbol, day+".json")}
 		_ = os.MkdirAll(filepath.Dir(df.path), 0755)
 		if data, err := os.ReadFile(df.path); err == nil {
-			_ = json.NewDecoder // fixed below
-			_ = data
+			var existing []Slice
+			if json.NewDecoder(bytes.NewReader(data)).Decode(&existing) == nil {
+				df.slices = existing
+			}
 		}
 		s.open[key] = df
 	}
@@ -89,7 +92,8 @@ func (s *SliceStore) Prune(keepDays int) (int, error) {
 		if err != nil || info.IsDir() {
 			return nil
 		}
-		if len(info.Name()) >= 10 && info.Name()[:10] < cutoff {
+		name := info.Name()
+		if len(name) >= 10 && name[:10] < cutoff {
 			if os.Remove(p) == nil {
 				removed++
 			}
