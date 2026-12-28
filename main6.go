@@ -97,7 +97,7 @@ func loadBybitSymbols() {
 }
 
 func fetchKlines(sym string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
-	u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+	u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=100")
 	r, err := http.Get(u)
 	if err != nil {
 		return nil, nil, nil, false
@@ -132,7 +132,7 @@ func fetchKlines(sym string) (bkts [][4]float64, prices []float64, vols []float6
 }
 
 func fetchOKXKlines(inst string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
-	u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
+	u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=100")
 	r, err := http.Get(u)
 	if err != nil {
 		return nil, nil, nil, false
@@ -161,7 +161,7 @@ func fetchOKXKlines(inst string) (bkts [][4]float64, prices []float64, vols []fl
 }
 
 func fetchBybitKlines(sym string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
-	u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+	u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=100")
 	r, err := http.Get(u)
 	if err != nil {
 		return nil, nil, nil, false
@@ -198,8 +198,13 @@ func storeHistory(sym string, bkts [][4]float64, prices []float64, vols []float6
 	pricesHist[sym] = append(pricesHist[sym], prices...)
 	volHist[sym] = append(volHist[sym], vols...)
 	for _, c := range prices {
-		emaFast[sym] = ema(emaFast[sym], c, 9)
-		emaSlow[sym] = ema(emaSlow[sym], c, 21)
+		prevFast := emaFast[sym]
+		prevSlow := emaSlow[sym]
+		emaFast[sym] = ema(emaFast[sym], c, cfg.MACDFast)
+		emaSlow[sym] = ema(emaSlow[sym], c, cfg.MACDSlow)
+		if prevFast != 0 && prevSlow != 0 {
+			macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
+		}
 	}
 	bucketsTmp := buckets[sym]
 	trim(&bucketsTmp, 500)
@@ -210,6 +215,9 @@ func storeHistory(sym string, bkts [][4]float64, prices []float64, vols []float6
 	volHistTmp := volHist[sym]
 	trim(&volHistTmp, 200)
 	volHist[sym] = volHistTmp
+	macdHistTmp := macdHist[sym]
+	trim(&macdHistTmp, 200)
+	macdHist[sym] = macdHistTmp
 }
 
 func loadHistory() {
