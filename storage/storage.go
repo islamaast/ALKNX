@@ -12,7 +12,7 @@ import (
 // Layer 2: Session Slices - 30m aggregates, 90 days (disk)
 // Layer 3: Headlines     - daily summary per session, kept forever (disk)
 type Store struct {
-	mu        sync.RWmutex
+	mu        sync.RWMutex
 	root      string
 	Window    *Window
 	Buckets   *BucketStore
