@@ -24,6 +24,7 @@ type faceRow struct {
 }
 
 var lastAnalyze time.Time
+var lastSessionRanking time.Time
 
 func analyze() {
 	if !historyReady {
@@ -117,6 +118,11 @@ func analyze() {
 }
 
 func printSessionRanking() {
+    // throttle: at most once per 1 minute
+    if time.Since(lastSessionRanking) < 1*time.Minute {
+        return
+    }
+    lastSessionRanking = time.Now()
     mu.RLock()
     defer mu.RUnlock()
     now := time.Now().Unix()
@@ -144,5 +150,3 @@ func printSessionRanking() {
 }
 
 var binanceSymbols []string
-var okxSymbols []string
-var bybitSymbols []string
