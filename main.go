@@ -414,7 +414,7 @@ func handleOKX(t okxTicker) {
         last[3] = vol
         saveBucket(sym, bk, last[1], last[2], vol)
     }
-    b := buckets[sym]
+    b = buckets[sym]
 trim(&b, 500)
 buckets[sym] = b
     pricesHist[sym] = append(pricesHist[sym], price)
@@ -508,7 +508,7 @@ func handleBybit(t bybitTicker) {
         last[3] = vol
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
-   b := buckets[t.Symbol]
+   b = buckets[t.Symbol]
 trim(&b, 500)
 buckets[t.Symbol] = b
 pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
@@ -523,7 +523,9 @@ volHist[t.Symbol] = vh
     emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
     if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
         macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
-        trim(&macdHist[t.Symbol], 200)
+        mh := macdHist[t.Symbol]
+trim(&mh, 200)
+macdHist[t.Symbol] = mh
     }
     ensureSliceMaps(t.Symbol)
     si := sliceIndex(now)
@@ -750,8 +752,8 @@ func loadHistory() {
             }
             mu.Lock()
             for _, k := range klines {
-                ts := int64(k[0].(float64)) / 1000
-                o, _ := parseFloat(fmt.Sprint(k[1]))
+                 ts := int64(k[0].(float64)) / 1000
+                _, _ := parseFloat(fmt.Sprint(k[1]))
                 h, _ := parseFloat(fmt.Sprint(k[2]))
                 l, _ := parseFloat(fmt.Sprint(k[3]))
                 c, _ := parseFloat(fmt.Sprint(k[4]))
@@ -763,9 +765,15 @@ func loadHistory() {
                 emaFast[sym] = ema(emaFast[sym], c, 9)
                 emaSlow[sym] = ema(emaSlow[sym], c, 21)
             }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
+          b := buckets[sym]
+trim(&b, 500)
+buckets[sym] = b
+ph := pricesHist[sym]
+trim(&ph, 200)
+pricesHist[sym] = ph
+vh := volHist[sym]
+trim(&vh, 200)
+volHist[sym] = vh
             mu.Unlock()
             atomic.AddInt64(&loaded, 1)
         }(sym)
@@ -797,22 +805,33 @@ func loadHistory() {
             for _, k := range resp.Data {
                 ts, _ := parseFloat(k[0])
                 tsInt := int64(ts) / 1000
-                o, _ := parseFloat(k[1])
-                h, _ := parseFloat(k[2])
-                l, _ := parseFloat(k[3])
-                c, _ := parseFloat(k[4])
-                v, _ := parseFloat(k[5])
-                bk := tsInt / bucketSec
-                buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
-                pricesHist[sym] = append(pricesHist[sym], c)
-                volHist[sym] = append(volHist[sym], v)
-                emaFast[sym] = ema(emaFast[sym], c, 9)
-                emaSlow[sym] = ema(emaSlow[sym], c, 21)
-            }
-            trim(&buckets[sym], 500)
-            trim(&pricesHist[sym], 200)
-            trim(&volHist[sym], 200)
-            mu.Unlock()
+               o, _ := parseFloat(k[1])
+h, _ := parseFloat(k[2])
+l, _ := parseFloat(k[3])
+c, _ := parseFloat(k[4])
+v, _ := parseFloat(k[5])
+bk := tsInt / bucketSec
+buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
+pricesHist[sym] = append(pricesHist[sym], c)
+volHist[sym] = append(volHist[sym], v)
+emaFast[sym] = ema(emaFast[sym], c, 9)
+emaSlow[sym] = ema(emaSlow[sym], c, 21)
+}
+b := buckets[sym]
+trim(&b, 500)
+buckets[sym] = b
+ph := pricesHist[sym]
+trim(&ph, 200)
+pricesHist[sym] = ph
+vh := volHist[sym]
+trim(&vh, 200)
+volHist[sym] = vh
+mu.Unlock()
+atomic.AddInt64(&loaded, 1)
+    }(sym)
+}
+
+// Bybit history
             atomic.AddInt64(&loaded, 1)
         }(inst)
     }
