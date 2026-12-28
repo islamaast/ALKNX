@@ -925,7 +925,7 @@ func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
                 if ex.kind == "okx" {
                     conn.WriteMessage(websocket.TextMessage, []byte("ping"))
                 } else if ex.kind == "bybit" {
-                    conn.WriteMessage(websocket.TextMessage, []byte(`{"op":"ping"}`))
+                 conn.WriteMessage(websocket.TextMessage, []byte("{"op":"ping"}"))
                 } else {
                     conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
                 }
