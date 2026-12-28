@@ -95,6 +95,122 @@ func loadBybitSymbols() {
 	bybitSymbols = symbols
 }
 
+func fetchKlines(sym string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+	u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+	r, err := http.Get(u)
+	if err != nil {
+		return nil, nil, nil, false
+	}
+	if r.StatusCode == 429 {
+		r.Body.Close()
+		time.Sleep(time.Second)
+		return nil, nil, nil, false
+	}
+	if r.StatusCode != 200 {
+		r.Body.Close()
+		return nil, nil, nil, false
+	}
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	var klines [][]interface{} 
+	if json.NewDecoder(bytes.NewReader(b)).Decode(&klines) != nil {
+		return nil, nil, nil, false
+	}
+	for _, k := range klines {
+		ts := int64(k[0].(float64)) / 1000
+		h, _ := parseFloat(fmt.Sprint(k[2]))
+		l, _ := parseFloat(fmt.Sprint(k[3]))
+		c, _ := parseFloat(fmt.Sprint(k[4]))
+		v, _ := parseFloat(fmt.Sprint(k[5]))
+		bk := ts / bucketSec
+		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		prices = append(prices, c)
+		vols = append(vols, v)
+	}
+	return buckets, prices, vols, true
+}
+
+func fetchOKXKlines(inst string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+	u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
+	r, err := http.Get(u)
+	if err != nil {
+		return nil, nil, nil, false
+	}
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	var resp struct {
+		Data [][]string `json:"data"`
+	}
+	if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+		return nil, nil, nil, false
+	}
+	for _, k := range resp.Data {
+		ts, _ := parseFloat(k[0])
+		tsInt := int64(ts) / 1000
+		h, _ := parseFloat(k[2])
+		l, _ := parseFloat(k[3])
+		c, _ := parseFloat(k[4])
+		v, _ := parseFloat(k[5])
+		bk := tsInt / bucketSec
+		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		prices = append(prices, c)
+		vols = append(vols, v)
+	}
+	return buckets, prices, vols, len(buckets) > 0
+}
+
+func fetchBybitKlines(sym string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+	u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
+	r, err := http.Get(u)
+	if err != nil {
+		return nil, nil, nil, false
+	}
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	var resp struct {
+		Result struct {
+			List [][]string `json:"list"`
+		} `json:"result"`
+	}
+	if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+		return nil, nil, nil, false
+	}
+	for _, k := range resp.Result.List {
+		ts, _ := parseFloat(k[0])
+		tsInt := int64(ts) / 1000
+		h, _ := parseFloat(k[2])
+		l, _ := parseFloat(k[3])
+		c, _ := parseFloat(k[4])
+		v, _ := parseFloat(k[5])
+		bk := tsInt / bucketSec
+		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		prices = append(prices, c)
+		vols = append(vols, v)
+	}
+	return buckets, prices, vols, len(buckets) > 0
+}
+
+func storeHistory(sym string, buckets [][4]float64, prices []float64, vols []float64) {
+	mu.Lock()
+	defer mu.Unlock()
+	for i, b := range buckets {
+		buckets[sym] = append(buckets[sym], b)
+		pricesHist[sym] = append(pricesHist[sym], prices[i])
+		volHist[sym] = append(volHist[sym], vols[i])
+		emaFast[sym] = ema(emaFast[sym], prices[i], 9)
+		emaSlow[sym] = ema(emaSlow[sym], prices[i], 21)
+	}
+	bucketsTmp := buckets[sym]
+	trim(&bucketsTmp, 500)
+	buckets[sym] = bucketsTmp
+	pricesHistTmp := pricesHist[sym]
+	trim(&pricesHistTmp, 200)
+	pricesHist[sym] = pricesHistTmp
+	volHistTmp := volHist[sym]
+	trim(&volHistTmp, 200)
+	volHist[sym] = volHistTmp
+}
+
 func loadHistory() {
 	fmt.Print("Loading historical candles...\n")
 	loadBinanceSymbols()
@@ -105,160 +221,78 @@ func loadHistory() {
 	sem := make(chan struct{}, 25)
 	var wg sync.WaitGroup
 	var loaded int64
-	total := len(binanceSymbols) + len(okxSymbols) + len(bybitSymbols)
 
+	// Priority 1: Binance for all its symbols
+	failedBinance := []string{} 
 	for _, sym := range binanceSymbols {
 		wg.Add(1)
 		go func(sym string) {
 			defer wg.Done()
 			sem <- struct{}{} 
 			defer func() { <-sem }()
-			u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
-			r, err := http.Get(u)
-			if err != nil {
+			b, p, v, ok := fetchKlines(sym)
+			if !ok {
+				failedBinance = append(failedBinance, sym)
 				return
 			}
-			if r.StatusCode == 429 {
-				r.Body.Close()
-				time.Sleep(time.Second)
-				return
-			}
-			b, _ := io.ReadAll(r.Body)
-			r.Body.Close()
-			var klines [][]interface{} 
-			if json.NewDecoder(bytes.NewReader(b)).Decode(&klines) != nil {
-				return
-			}
-			mu.Lock()
-			for _, k := range klines {
-				ts := int64(k[0].(float64)) / 1000
-				_, _ = parseFloat(fmt.Sprint(k[1]))
-				h, _ := parseFloat(fmt.Sprint(k[2]))
-				l, _ := parseFloat(fmt.Sprint(k[3]))
-				c, _ := parseFloat(fmt.Sprint(k[4]))
-				v, _ := parseFloat(fmt.Sprint(k[5]))
-				bk := ts / bucketSec
-				buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
-				pricesHist[sym] = append(pricesHist[sym], c)
-				volHist[sym] = append(volHist[sym], v)
-				emaFast[sym] = ema(emaFast[sym], c, 9)
-				emaSlow[sym] = ema(emaSlow[sym], c, 21)
-			}
-			bucketsTmp := buckets[sym]
-			trim(&bucketsTmp, 500)
-			buckets[sym] = bucketsTmp
-			pricesHistTmp := pricesHist[sym]
-			trim(&pricesHistTmp, 200)
-			pricesHist[sym] = pricesHistTmp
-			volHistTmp := volHist[sym]
-			trim(&volHistTmp, 200)
-			volHist[sym] = volHistTmp
-			mu.Unlock()
+			storeHistory(sym, b, p, v)
 			atomic.AddInt64(&loaded, 1)
 		}(sym)
 	}
+	wg.Wait()
 
+	// Priority 2: OKX for symbols Binance failed on
+	failedOKX := []string{} 
+	okxSet := map[string]string{} 
 	for _, inst := range okxSymbols {
-		wg.Add(1)
-		go func(inst string) {
-			defer wg.Done()
-			sem <- struct{}{} 
-			defer func() { <-sem }()
-			u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
-			r, err := http.Get(u)
-			if err != nil {
-				return
-			}
-			b, _ := io.ReadAll(r.Body)
-			r.Body.Close()
-			var resp struct {
-				Data [][]string `json:"data"`
-			}
-			if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
-				return
-			}
-			sym := strings.ReplaceAll(inst, "-", "")
-			mu.Lock()
-			for _, k := range resp.Data {
-				ts, _ := parseFloat(k[0])
-				tsInt := int64(ts) / 1000
-				_, _ = parseFloat(k[1])
-				h, _ := parseFloat(k[2])
-				l, _ := parseFloat(k[3])
-				c, _ := parseFloat(k[4])
-				v, _ := parseFloat(k[5])
-				bk := tsInt / bucketSec
-				buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
-				pricesHist[sym] = append(pricesHist[sym], c)
-				volHist[sym] = append(volHist[sym], v)
-				emaFast[sym] = ema(emaFast[sym], c, 9)
-				emaSlow[sym] = ema(emaSlow[sym], c, 21)
-			}
-			bucketsTmp := buckets[sym]
-			trim(&bucketsTmp, 500)
-			buckets[sym] = bucketsTmp
-			pricesHistTmp := pricesHist[sym]
-			trim(&pricesHistTmp, 200)
-			pricesHist[sym] = pricesHistTmp
-			volHistTmp := volHist[sym]
-			trim(&volHistTmp, 200)
-			volHist[sym] = volHistTmp
-			mu.Unlock()
-			atomic.AddInt64(&loaded, 1)
-		}(inst)
+		okxSet[strings.ReplaceAll(inst, "-", "")] = inst
 	}
-
-	for _, sym := range bybitSymbols {
+	for _, sym := range failedBinance {
 		wg.Add(1)
 		go func(sym string) {
 			defer wg.Done()
 			sem <- struct{}{} 
 			defer func() { <-sem }()
-			u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
-			r, err := http.Get(u)
-			if err != nil {
+			inst, exists := okxSet[sym]
+			if !exists {
+				failedOKX = append(failedOKX, sym)
 				return
 			}
-			b, _ := io.ReadAll(r.Body)
-			r.Body.Close()
-			var resp struct {
-				Result struct {
-					List [][]string `json:"list"`
-				} `json:"result"`
-			}
-			if json.NewDecoder(bytes.NewReader(b)).Decode(&resp) != nil {
+			b, p, v, ok := fetchOKXKlines(inst)
+			if !ok {
+				failedOKX = append(failedOKX, sym)
 				return
 			}
-			mu.Lock()
-			for _, k := range resp.Result.List {
-				ts, _ := parseFloat(k[0])
-				tsInt := int64(ts) / 1000
-				_, _ = parseFloat(k[1])
-				h, _ := parseFloat(k[2])
-				l, _ := parseFloat(k[3])
-				c, _ := parseFloat(k[4])
-				v, _ := parseFloat(k[5])
-				bk := tsInt / bucketSec
-				buckets[sym] = append(buckets[sym], [4]float64{float64(bk), l, h, v})
-				pricesHist[sym] = append(pricesHist[sym], c)
-				volHist[sym] = append(volHist[sym], v)
-				emaFast[sym] = ema(emaFast[sym], c, 9)
-				emaSlow[sym] = ema(emaSlow[sym], c, 21)
-			}
-			bucketsTmp := buckets[sym]
-			trim(&bucketsTmp, 500)
-			buckets[sym] = bucketsTmp
-			pricesHistTmp := pricesHist[sym]
-			trim(&pricesHistTmp, 200)
-			pricesHist[sym] = pricesHistTmp
-			volHistTmp := volHist[sym]
-			trim(&volHistTmp, 200)
-			volHist[sym] = volHistTmp
-			mu.Unlock()
+			storeHistory(sym, b, p, v)
 			atomic.AddInt64(&loaded, 1)
 		}(sym)
 	}
-
 	wg.Wait()
+
+	// Priority 3: Bybit for symbols OKX also failed on
+	bybitSet := map[string]bool{} 
+	for _, s := range bybitSymbols {
+		bybitSet[s] = true
+	}
+	for _, sym := range failedOKX {
+		wg.Add(1)
+		go func(sym string) {
+			defer wg.Done()
+			sem <- struct{}{} 
+			defer func() { <-sem }()
+			if !bybitSet[sym] {
+				return
+			}
+			b, p, v, ok := fetchBybitKlines(sym)
+			if !ok {
+				return
+			}
+			storeHistory(sym, b, p, v)
+			atomic.AddInt64(&loaded, 1)
+		}(sym)
+	}
+	wg.Wait()
+
+	total := len(binanceSymbols) + len(okxSymbols) + len(bybitSymbols)
 	fmt.Print("Loaded history for ", loaded, "/", total, " symbols\n")
 }
