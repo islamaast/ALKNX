@@ -177,10 +177,10 @@ func handle(d miniTicker) {
 	trim(&ph, 200)
 	pricesHist[sym] = ph
 	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(temaSlow[sym], price, 21)
-	if temaFast[sym] != 0 && temaSlow[sym] != 0 {
+	emaSlow[sym] = ema(emaSlow[sym], price, 21)
+	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
-		mh = append(mh, temaFast[sym]-temaSlow[sym])
+		mh = append(mh, emaFast[sym]-emaSlow[sym])
 		trim(&mh, 9)
 		macdHist[sym] = mh
 	}
@@ -347,7 +347,7 @@ func analyze() {
 		if ml == 0 || ms == 0 || ml <= ms {
 			continue
 		}
-		ef, es := temaFast[sym], temaSlow[sym]
+		ef, es := emaFast[sym], emaSlow[sym]
 		if ef == 0 || es == 0 {
 			continue
 		}
