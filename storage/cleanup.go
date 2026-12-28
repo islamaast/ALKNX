@@ -22,7 +22,7 @@ const (
 type CleanupJob struct {
 	store  *Store
 	stopCh chan struct{}
-	mu     sync.RW Mutex
+	mu     sync.RWMutex
 	last   time.Time
 }
 
