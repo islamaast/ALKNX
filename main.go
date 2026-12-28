@@ -71,16 +71,16 @@ var (
 )
 
 var (
-	tickers     = map[string]float64{})
-	volumes     = map[string]float64{})
-	prevVolumes = map[string]float64{})
-	buckets     = map[string][][4]float64{})
-	pricesHist  = map[string][]float64{})
-	emaFast     = map[string]float64{})
-	emaSlow     = map[string]float64{})
-	macdHist    = map[string][]float64{})
-	volHist     = map[string][]float64{})
-	sessionVol  = map[string]map[string]float64{})
+	tickers     = map[string]float64{} 
+	volumes     = map[string]float64{} 
+	prevVolumes = map[string]float64{} 
+	buckets     = map[string][][4]float64{} 
+	pricesHist  = map[string][]float64{} 
+	emaFast     = map[string]float64{} 
+	emaSlow     = map[string]float64{} 
+	macdHist    = map[string][]float64{} 
+	volHist     = map[string][]float64{} 
+	sessionVol  = map[string]map[string]float64{} 
 	mu          sync.RWMutex
 
 	store *storage.Store
@@ -407,7 +407,7 @@ func sessionOf(t time.Time) string {
 func trackSessionVol(sym string, qv float64) {
 	sess := sessionOf(time.Now())
 	if sessionVol[sym] == nil {
-		sessionVol[sym] = map[string]float64{})
+		sessionVol[sym] = map[string]float64{} 
 	}
 	sessionVol[sym][sess] += qv
 }
@@ -415,7 +415,7 @@ func trackSessionVol(sym string, qv float64) {
 func printSessionRanking() {
 	mu.RLock()
 	defer mu.RUnlock()
-	totals := map[string]float64{})
+	totals := map[string]float64{} 
 	for _, sv := range sessionVol {
 		for sess, v := range sv {
 			totals[sess] += v
@@ -457,7 +457,7 @@ func loadHistory() {
 		} `json:"symbols"`
 	}
 	json.NewDecoder(bytes.NewReader(b)).Decode(&info)
-	symbols := []string{})
+	symbols := []string{} 
 	for _, s := range info.Symbols {
 		if s.Status == "TRADING" && s.QuoteAsset == "USDT" && s.IsSpotTradingAllowed {
 			symbols = append(symbols, s.Symbol)
@@ -472,7 +472,7 @@ func loadHistory() {
 		}
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
-		var klines [][]interface{}{})
+		var klines [][]interface{} 
 		json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
 		mu.Lock()
 		for _, c := range klines {
@@ -580,14 +580,14 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		if string(msg) == "pong" {
 			continue
 		}
-		var data interface{})
+		var data interface{} 
 		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
 			continue
 		}
 		switch v := data.(type) {
 		case map[string]interface{}:
 			if ex.kind == "okx" {
-				if d, ok := v["data"].([]interface {}); ok {
+				if d, ok := v["data"].([]interface{}); ok {
 					for _, item := range d {
 						b, _ := json.Marshal(item)
 						var t okxTicker
@@ -597,7 +597,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else if ex.kind == "bybit" {
-				if d, ok := v["data"].(map[string]interface {}); ok {
+				if d, ok := v["data"].(map[string]interface{}); ok {
 					b, _ := json.Marshal(d)
 					var t bybitTicker
 					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -611,7 +611,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					handle(t)
 				}
 			}
-		case []interface {}:
+		case []interface{}:
 			for _, item := range v {
 				b, _ := json.Marshal(item)
 				var t miniTicker
@@ -640,7 +640,7 @@ func main() {
 	loadSettings()
 
 	var err error
-	store, err = storage.New("./ديتا")
+	store, err = storage.New("/data")
 	if err != nil {
 		fmt.Print("Storage init failed: ", err, "\n")
 	} else {
