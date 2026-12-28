@@ -47,12 +47,13 @@ func analyze() {
 		price := last[2]
 		vol := last[3]
 
-		// RSI over last 14 buckets
+		// RSI over last 14 closes from pricesHist
 		rsi := 50.0
-		if len(b) >= 15 {
+		ph := pricesHist[sym]
+		if len(ph) >= 15 {
 			gain, loss := 0.0, 0.0
-			for i := len(b) - 14; i < len(b); i++ {
-				diff := b[i][2] - b[i][1]
+			for i := len(ph) - 14; i < len(ph); i++ {
+				diff := ph[i] - ph[i-1]
 				if diff > 0 {
 					gain += diff
 				} else {
