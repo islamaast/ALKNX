@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+// lastBinanceData tracks when Binance last sent real ticker data
+var lastBinanceData int64
 
 func subscribe(conn *websocket.Conn, ex exchange) {
 	if ex.kind == "okx" {
@@ -51,6 +55,15 @@ func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
 	}()
 }
 
+// binanceSilent returns true if Binance sent no data for over a minute
+func binanceSilent() bool {
+	last := atomic.LoadInt64(&lastBinanceData)
+	if last == 0 {
+		return false
+	}
+	return time.Since(time.Unix(0, last)) > time.Minute
+}
+
 func runConn(ex exchange, stop <-chan struct{}) error {
 	u, _ := url.Parse(ex.url)
 	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
@@ -67,6 +80,25 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		<-stop
 		conn.Close()
 	}()
+
+	// Watchdog: if Binance is silent for 1 minute, force this connection closed
+	if ex.kind == "binance" {
+		go func() {
+			for {
+				time.Sleep(10 * time.Second)
+				if binanceSilent() {
+					fmt.Print("Binance silent for 1 minute, switching to OKX...\n")
+					conn.Close()
+					return
+				}
+				select {
+				case <-stop:
+					return
+				default:
+				}
+			}
+		}()
+	}
 
 	conn.SetReadDeadline(time.Now().Add(65 * time.Second))
 	start := time.Now()
@@ -110,6 +142,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else {
+				atomic.StoreInt64(&lastBinanceData, time.Now().UnixNano())
 				b, _ := json.Marshal(v)
 				var t miniTicker
 				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -117,6 +150,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 				}
 			}
 		case []interface{}:
+			atomic.StoreInt64(&lastBinanceData, time.Now().UnixNano())
 			for _, item := range v {
 				b, _ := json.Marshal(item)
 				var t miniTicker
