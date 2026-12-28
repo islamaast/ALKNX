@@ -91,12 +91,12 @@ func enforceRetention() {
 	if storeDB == nil {
 		return
 	}
-	// Layer 1: buckets older than configured retention.
-	cut1 := time.Now().Add(-time.Duration(cfg.Layer1RetentionDays) * 24 * time.Hour).Unix()
+	// Layer 1: buckets older than 90 days.
+	cut1 := time.Now().Add(-90 * 24 * time.Hour).Unix()
 	storeMu.Lock()
 	storeDB.Exec(`DELETE FROM buckets WHERE ts < ?`, cut1)
-	// Layer 2: aggregates older than configured retention.
-	cut2 := time.Now().Add(-time.Duration(cfg.Layer2RetentionDays) * 24 * time.Hour).Format("2006-01-02")
+	// Layer 2: aggregates older than 90 days.
+	cut2 := time.Now().Add(-90 * 24 * time.Hour).Format("2006-01-02")
 	storeDB.Exec(`DELETE FROM session_aggs WHERE date < ?`, cut2)
 	storeMu.Unlock()
 
