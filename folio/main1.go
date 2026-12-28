@@ -31,11 +31,9 @@ type Settings struct {
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
-	// Auth: first login requires username+password; after that device cache allows default entry
 	AuthUsername string `json:"auth_username"`
 	AuthPassword string `json:"auth_password"`
 	AuthEnabled  bool   `json:"auth_enabled"`
-	// Layer retention: layer1 (buckets) 3 months, layer2 (slices) 3 months, layer3 (sessions) never
 	Layer1RetentionDays int `json:"layer1_retention_days"`
 	Layer2RetentionDays int `json:"layer2_retention_days"`
 }
@@ -76,8 +74,6 @@ var (
 	windowSec int64
 	bucketSec = int64(15)
 
-	// FIX 5: failover Binance -> OKX -> Bybit, Binance always preferred.
-	// Binance has its own entry; OKX and Bybit each have separate entries with their own criteria.
 	exchanges = []exchange{
 		{"Binance", "wss://stream.binance.com:9443/ws/%21miniTicker@arr", "binance"},
 		{"Binance-Vision", "wss://data-stream.binance.vision/ws/%21miniTicker@arr", "binance"},
@@ -96,13 +92,11 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	// Layer 2: per symbol, per 30-min slice index
 	sliceBuckets = map[string]map[int]int{} 
 	sliceOpen    = map[string]map[int]float64{} 
 	sliceLow     = map[string]map[int]float64{} 
 	sliceHigh    = map[string]map[int]float64{} 
 	sliceVol     = map[string]map[int]float64{} 
-	// Layer 3: per symbol, per session (never deleted)
 	sessOpen       = map[string]map[string]float64{} 
 	sessHigh       = map[string]map[string]float64{} 
 	sessHighTime   = map[string]map[string]int64{} 

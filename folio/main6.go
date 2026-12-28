@@ -1,3 +1,4 @@
+package main
 
 func toOKXInst(sym string) string {
 	if strings.HasSuffix(sym, "USDT") && len(sym) > 4 {
@@ -94,14 +95,12 @@ func loadHistory() {
 	var loaded int64
 	total := len(binanceSymbols) + len(okxSymbols) + len(bybitSymbols)
 
-	// Binance history
 	for _, sym := range binanceSymbols {
 		wg.Add(1)
 		go func(sym string) {
             defer wg.Done()
             sem <- struct{}{} 
             defer func() { <-sem }()
-
             u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
             r, err := http.Get(u)
             if err != nil {
@@ -141,14 +140,12 @@ func loadHistory() {
         }(sym)
     }
 
-	// OKX history
 	for _, inst := range okxSymbols {
 		wg.Add(1)
 		go func(inst string) {
             defer wg.Done()
             sem <- struct{}{} 
             defer func() { <-sem }()
-
             u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
             r, err := http.Get(u)
             if err != nil {
@@ -187,14 +184,12 @@ func loadHistory() {
         }(inst)
     }
 
-	// Bybit history
 	for _, sym := range bybitSymbols {
 		wg.Add(1)
 		go func(sym string) {
             defer wg.Done()
             sem <- struct{}{} 
             defer func() { <-sem }()
-
             u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
             r, err := http.Get(u)
             if err != nil {
