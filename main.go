@@ -485,10 +485,10 @@ func loadHistory() {
 			vol, _ := parseFloat(fmt.Sprint(c[5]))
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(temaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
-			if temaFast[sym] != 0 && temaSlow[sym] != 0 {
-				macdHist[sym] = append(macdHist[sym], temaFast[sym]-temaSlow[sym])
+			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
+			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
 		}
 		mu.Unlock()
