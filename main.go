@@ -321,17 +321,22 @@ func handle(t miniTicker) {
         last[3] = vol
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
-    b := buckets[t.Symbol]
-last := &b[len(b)-1]
-    pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
-    trim(&pricesHist[t.Symbol], 200)
-    volHist[t.Symbol] = append(volHist[t.Symbol], vol)
-    trim(&volHist[t.Symbol], 200)
-    emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
-    emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
-    if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
-        macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
-        trim(&macdHist[t.Symbol], 200)
+  b = buckets[t.Symbol]
+pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
+ph := pricesHist[t.Symbol]
+trim(&ph, 200)
+pricesHist[t.Symbol] = ph
+volHist[t.Symbol] = append(volHist[t.Symbol], vol)
+vh := volHist[t.Symbol]
+trim(&vh, 200)
+volHist[t.Symbol] = vh
+emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
+emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
+if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
+macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
+mh := macdHist[t.Symbol]
+trim(&mh, 200)
+macdHist[t.Symbol] = mh
     }
     ensureSliceMaps(t.Symbol)
     si := sliceIndex(now)
@@ -503,11 +508,17 @@ func handleBybit(t bybitTicker) {
         last[3] = vol
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
-    trim(&buckets[t.Symbol], 500)
-    pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
-    trim(&pricesHist[t.Symbol], 200)
-    volHist[t.Symbol] = append(volHist[t.Symbol], vol)
-    trim(&volHist[t.Symbol], 200)
+   b := buckets[t.Symbol]
+trim(&b, 500)
+buckets[t.Symbol] = b
+pricesHist[t.Symbol] = append(pricesHist[t.Symbol], price)
+ph := pricesHist[t.Symbol]
+trim(&ph, 200)
+pricesHist[t.Symbol] = ph
+volHist[t.Symbol] = append(volHist[t.Symbol], vol)
+vh := volHist[t.Symbol]
+trim(&vh, 200)
+volHist[t.Symbol] = vh
     emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
     emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
     if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
