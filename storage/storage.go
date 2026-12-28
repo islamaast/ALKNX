@@ -6,13 +6,15 @@ import (
 	"sync"
 )
 
-// Store is the top-level three-layer storage system.
-// Layer 1: Raw Buckets  - 15s OHLC+volume, 90-day rolling window
-// Layer 2: Session Slices - 30m aggregates, 90 days
-// Layer 3: Headlines     - daily summary per session, kept forever
+// Store is the top-level storage system.
+// Layer 0: RAM Window   - 3-hour rolling buffer, trims on the fly
+// Layer 1: Raw Buckets  - 15s OHLC+volume, 90-day rolling window (disk)
+// Layer 2: Session Slices - 30m aggregates, 90 days (disk)
+// Layer 3: Headlines     - daily summary per session, kept forever (disk)
 type Store struct {
-	mu        sync.RWMutex
+	mu        sync.RWmutex
 	root      string
+	Window    *Window
 	Buckets   *BucketStore
 	Slices    *SliceStore
 	Headlines *HeadlineStore
@@ -25,6 +27,7 @@ func New(root string) (*Store, error) {
 	}
 	s := &Store{
 		root:      root,
+		Window:    newWindow(),
 		Buckets:   newBucketStore(filepath.Join(root, "layer1_buckets")),
 		Slices:    newSliceStore(filepath.Join(root, "layer2_slices")),
 		Headlines: newHeadlineStore(filepath.Join(root, "layer3_headlines")),
