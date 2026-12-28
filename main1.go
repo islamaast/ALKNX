@@ -16,6 +16,7 @@ type Settings struct {
 	MinUpBuckets       int                `json:"min_up_buckets"`
 	RSIMin             float64            `json:"rsi_min"`
 	RSIMax             float64            `json:"rsi_max"`
+	MinChangePercent   float64            `json:"min_change_percent"`
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
 	MinFreeDiskPercent float64            `json:"min_free_disk_percent"`
@@ -27,19 +28,21 @@ type Settings struct {
 }
 
 var defaults = Settings{
-	VolumeFilterEnabled: false,
-	VolumeMin:           10000,
-	RSIFilterEnabled:    false,
-	RVOLFilterEnabled:   false,
-	RVOLMultiplier:      3.0,
+	VolumeFilterEnabled: true,
+	VolumeMin:           1000000,
+	RSIFilterEnabled:    true,
+	RVOLFilterEnabled:   true,
+	RVOLMultiplier:      20.0,
 	RVOLByTimeframe: map[string]float64{
-		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
+		"1m": 20.0, "3m": 20.0, "5m": 2.5, "15m": 1.5,
 		"30m": 1.0, "1h": 1.0, "2h": 1.0, "4h": 1.0,
+		"okx": 2.5, "bybit": 2.5,
 	},
 	Timeframe:           "3m",
 	MinUpBuckets:        3,
 	RSIMin:              30,
 	RSIMax:              75,
+	MinChangePercent:    2.0,
 	SoundAlert:          true,
 	MoneyInThreshold:    50000,
 	MinFreeDiskPercent:  20,
