@@ -95,7 +95,7 @@ func loadBybitSymbols() {
 	bybitSymbols = symbols
 }
 
-func fetchKlines(sym string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+func fetchKlines(sym string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
 	u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
 	r, err := http.Get(u)
 	if err != nil {
@@ -123,14 +123,14 @@ func fetchKlines(sym string) (buckets [][4]float64, prices []float64, vols []flo
 		c, _ := parseFloat(fmt.Sprint(k[4]))
 		v, _ := parseFloat(fmt.Sprint(k[5]))
 		bk := ts / bucketSec
-		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		bkts = append(bkts, [4]float64{float64(bk), l, h, v})
 		prices = append(prices, c)
 		vols = append(vols, v)
 	}
-	return buckets, prices, vols, true
+	return bkts, prices, vols, true
 }
 
-func fetchOKXKlines(inst string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+func fetchOKXKlines(inst string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
 	u := fmt.Sprint("https://www.okx.com/api/v5/market/history-candles?instId=", inst, "&bar=", cfg.Timeframe, "&limit=50")
 	r, err := http.Get(u)
 	if err != nil {
@@ -152,14 +152,14 @@ func fetchOKXKlines(inst string) (buckets [][4]float64, prices []float64, vols [
 		c, _ := parseFloat(k[4])
 		v, _ := parseFloat(k[5])
 		bk := tsInt / bucketSec
-		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		bkts = append(bkts, [4]float64{float64(bk), l, h, v})
 		prices = append(prices, c)
 		vols = append(vols, v)
 	}
-	return buckets, prices, vols, len(buckets) > 0
+	return bkts, prices, vols, len(bkts) > 0
 }
 
-func fetchBybitKlines(sym string) (buckets [][4]float64, prices []float64, vols []float64, ok bool) {
+func fetchBybitKlines(sym string) (bkts [][4]float64, prices []float64, vols []float64, ok bool) {
 	u := fmt.Sprint("https://api.bybit.com/v5/market/kline?category=spot&symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
 	r, err := http.Get(u)
 	if err != nil {
@@ -183,22 +183,22 @@ func fetchBybitKlines(sym string) (buckets [][4]float64, prices []float64, vols 
 		c, _ := parseFloat(k[4])
 		v, _ := parseFloat(k[5])
 		bk := tsInt / bucketSec
-		buckets = append(buckets, [4]float64{float64(bk), l, h, v})
+		bkts = append(bkts, [4]float64{float64(bk), l, h, v})
 		prices = append(prices, c)
 		vols = append(vols, v)
 	}
-	return buckets, prices, vols, len(buckets) > 0
+	return bkts, prices, vols, len(bkts) > 0
 }
 
-func storeHistory(sym string, buckets [][4]float64, prices []float64, vols []float64) {
+func storeHistory(sym string, bkts [][4]float64, prices []float64, vols []float64) {
 	mu.Lock()
 	defer mu.Unlock()
-	for i, b := range buckets {
-		buckets[sym] = append(buckets[sym], b)
-		pricesHist[sym] = append(pricesHist[sym], prices[i])
-		volHist[sym] = append(volHist[sym], vols[i])
-		emaFast[sym] = ema(emaFast[sym], prices[i], 9)
-		emaSlow[sym] = ema(emaSlow[sym], prices[i], 21)
+	buckets[sym] = append(buckets[sym], bkts...)
+	pricesHist[sym] = append(pricesHist[sym], prices...)
+	volHist[sym] = append(volHist[sym], vols...)
+	for _, c := range prices {
+		emaFast[sym] = ema(emaFast[sym], c, 9)
+		emaSlow[sym] = ema(emaSlow[sym], c, 21)
 	}
 	bucketsTmp := buckets[sym]
 	trim(&bucketsTmp, 500)
