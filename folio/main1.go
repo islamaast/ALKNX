@@ -1,20 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"os"
-	"sort"
-	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
-
-	"github.com/gorilla/websocket"
 )
 
 type Settings struct {
