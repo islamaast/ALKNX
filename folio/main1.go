@@ -29,7 +29,7 @@ var defaults = Settings{
 	VolumeFilterEnabled: false,
 	VolumeMin:           10000,
 	RSIFilterEnabled:    false,
-	RVOLFilterEnabled:   false,
+	RVOLFilterEnabled:  false,
 	RVOLMultiplier:      3.0,
 	RVOLByTimeframe: map[string]float64{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
@@ -92,6 +92,7 @@ var (
 	sessPeakBucket = map[string]map[string]int64{} 
 	sessPeakVol    = map[string]map[string]float64{} 
 	mu             sync.RWMutex
+	historyReady   bool
 )
 
 type miniTicker struct {

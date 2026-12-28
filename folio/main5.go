@@ -77,13 +77,14 @@ func loadHistory() {
             trim(&pricesHist[sym], 200)
             trim(&volHist[sym], 200)
             mu.Unlock()
-            atomic.AddInt64(&loaded, 1)
-            if loaded%50 == 0 {
-                fmt.Print("Binance loaded ", loaded, "/", total, "\n")
+            n := atomic.AddInt64(&loaded, 1)
+            if n%50 == 0 {
+                fmt.Print("Binance loaded ", n, "/", total, "\n")
             }
         }(sym)
     }
 
 	wg.Wait()
+	historyReady = true
 	fmt.Print("Loaded history for ", loaded, "/", total, " symbols\n")
 }

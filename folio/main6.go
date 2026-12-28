@@ -74,6 +74,8 @@ func runConn(ex exchange, stop chan struct{}) error {
 				handle(t)
 			}
 		}
-		analyze()
+		if historyReady {
+			analyze()
+		}
 	}
 }
