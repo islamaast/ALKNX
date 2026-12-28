@@ -177,7 +177,7 @@ func handle(d miniTicker) {
 	trim(&ph, 200)
 	pricesHist[sym] = ph
 	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
+	emaSlow[sym] = ema(temaSlow[sym], price, 21)
 	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
@@ -548,6 +548,18 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 
 	conn.SetReadDeadline(time.Now().Add(65 * time.Second))
 	start := time.Now()
+	go func() {
+		ticker := time.NewTicker(2 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				printSessionRanking()
+			case <-stop:
+				return
+			}
+		}
+	}()
 	for {
 		if time.Since(start) > maxConnLifetime {
 			fmt.Print("Approaching 24h limit on ", ex.name, ", forcing reconnect...\n")
@@ -602,7 +614,6 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 			}
 		}
 		analyze()
-		printSessionRanking()
 		time.Sleep(5 * time.Second)
 	}
 	return nil
