@@ -214,85 +214,71 @@ func storeHistory(sym string, bkts [][4]float64, prices []float64, vols []float6
 func loadHistory() {
 	fmt.Print("Loading historical candles...\n")
 	loadBinanceSymbols()
-	loadOKXSymbols()
-	loadBybitSymbols()
-	fmt.Print("Symbol lists: Binance=", len(binanceSymbols), " OKX=", len(okxSymbols), " Bybit=", len(bybitSymbols), "\n")
+	fmt.Print("Binance symbols: ", len(binanceSymbols), "\n")
 
 	sem := make(chan struct{}, 25)
 	var wg sync.WaitGroup
 	var loaded int64
 
-	// Priority 1: Binance for all its symbols
-	failedBinance := []string{} 
-	for _, sym := range binanceSymbols {
-		wg.Add(1)
-		go func(sym string) {
-			defer wg.Done()
-			sem <- struct{}{} 
-			defer func() { <-sem }()
-			b, p, v, ok := fetchKlines(sym)
-			if !ok {
-				failedBinance = append(failedBinance, sym)
-				return
-			}
-			storeHistory(sym, b, p, v)
-			atomic.AddInt64(&loaded, 1)
-		}(sym)
+	// Load Binance only, in batches of 50, feeding filters as we go
+	batchSize := 50
+	for start := 0; start < len(binanceSymbols); start += batchSize {
+		end := start + batchSize
+		if end > len(binanceSymbols) {
+			end = len(binanceSymbols)
+		}
+		batch := binanceSymbols[start:end]
+		for _, sym := range batch {
+			wg.Add(1)
+			go func(sym string) {
+				defer wg.Done()
+				sem <- struct{}{} 
+				defer func() { <-sem }()
+				b, p, v, ok := fetchKlines(sym)
+				if !ok {
+					// fallback to OKX then Bybit for this symbol
+					go fallbackSymbol(sym)
+					return
+				}
+				storeHistory(sym, b, p, v)
+				n := atomic.AddInt64(&loaded, 1)
+				if n%50 == 0 {
+					fmt.Print("Binance loaded ", n, "/", len(binanceSymbols), "\n")
+					go analyze()
+				}
+			}(sym)
+		}
+		wg.Wait()
+		fmt.Print("Binance loaded ", loaded, "/", len(binanceSymbols), "\n")
+		go analyze()
 	}
-	wg.Wait()
 
-	// Priority 2: OKX for symbols Binance failed on
-	failedOKX := []string{} 
+	// After Binance done, load fallback lists for any still-missing symbols
+	loadOKXSymbols()
+	loadBybitSymbols()
+	fmt.Print("Fallback lists ready: OKX=", len(okxSymbols), " Bybit=", len(bybitSymbols), "\n")
+}
+
+func fallbackSymbol(sym string) {
 	okxSet := map[string]string{} 
 	for _, inst := range okxSymbols {
 		okxSet[strings.ReplaceAll(inst, "-", "")] = inst
 	}
-	for _, sym := range failedBinance {
-		wg.Add(1)
-		go func(sym string) {
-			defer wg.Done()
-			sem <- struct{}{} 
-			defer func() { <-sem }()
-			inst, exists := okxSet[sym]
-			if !exists {
-				failedOKX = append(failedOKX, sym)
-				return
-			}
-			b, p, v, ok := fetchOKXKlines(inst)
-			if !ok {
-				failedOKX = append(failedOKX, sym)
-				return
-			}
+	if inst, exists := okxSet[sym]; exists {
+		b, p, v, ok := fetchOKXKlines(inst)
+		if ok {
 			storeHistory(sym, b, p, v)
-			atomic.AddInt64(&loaded, 1)
-		}(sym)
+			return
+		}
 	}
-	wg.Wait()
-
-	// Priority 3: Bybit for symbols OKX also failed on
 	bybitSet := map[string]bool{} 
 	for _, s := range bybitSymbols {
 		bybitSet[s] = true
 	}
-	for _, sym := range failedOKX {
-		wg.Add(1)
-		go func(sym string) {
-			defer wg.Done()
-			sem <- struct{}{} 
-			defer func() { <-sem }()
-			if !bybitSet[sym] {
-				return
-			}
-			b, p, v, ok := fetchBybitKlines(sym)
-			if !ok {
-				return
-			}
+	if bybitSet[sym] {
+		b, p, v, ok := fetchBybitKlines(sym)
+		if ok {
 			storeHistory(sym, b, p, v)
-			atomic.AddInt64(&loaded, 1)
-		}(sym)
+		}
 	}
-	wg.Wait()
-
-	total := len(binanceSymbols) + len(okxSymbols) + len(bybitSymbols)
-	fmt.Print("Loaded history for ", loaded, "/", total, " symbols\n")
 }
