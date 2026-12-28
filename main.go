@@ -81,7 +81,7 @@ var (
 	macdHist    = map[string][]float64{})
 	volHist     = map[string][]float64{})
 	sessionVol  = map[string]map[string]float64{})
-	mu          sync.RWMuxtex)
+	mu          sync.RWMutex
 
 	store *storage.Store
 )
@@ -472,7 +472,7 @@ func loadHistory() {
 		}
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
-		var klines [][]interface{}))
+		var klines [][]interface{}{})
 		json.NewDecoder(bytes.NewReader(b)).Decode(&klines)
 		mu.Lock()
 		for _, c := range klines {
