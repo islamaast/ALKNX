@@ -124,14 +124,14 @@ func ensureSliceMaps(sym string) {
 func ensureSessionMaps(sym string) {
 	if sessOpen[sym] == nil {
 		sessOpen[sym] = map[string]float64{} 
-		sessHigh[sym] = map[string]map[string]float64{} 
-		sessHighTime[sym] = map[string]map[string]int64{} 
-		sessLow[sym] = map[string]map[string]float64{} 
-		sessLowTime[sym] = map[string]map[string]int64{} 
-        sessClose[sym] = map[string]map[string]float64{} 
-        sessVol[sym] = map[string]map[string]float64{} 
-        sessPeakBucket[sym] = map[string]map[string]int64{} 
-        sessPeakVol[sym] = map[string]map[string]float64{} 
+		sessHigh[sym] = map[string]float64{} 
+		sessHighTime[sym] = map[string]int64{} 
+		sessLow[sym] = map[string]float64{} 
+		sessLowTime[sym] = map[string]int64{} 
+        sessClose[sym] = map[string]float64{} 
+        sessVol[sym] = map[string]float64{} 
+        sessPeakBucket[sym] = map[string]int64{} 
+        sessPeakVol[sym] = map[string]float64{} 
     }
 }
 
