@@ -37,7 +37,7 @@ var defaults = Settings{
 	VolumeFilterEnabled: false,
 	VolumeMin:           10000,
 	RSIFilterEnabled:    false,
-	RVOLFilterEnabled:   false,
+	RVOLFilterEnabled:  false,
 	RVOLMultiplier:      3.0,
 	RVOLByTimeframe: map[string]float64{
 		"1m": 3.0, "3m": 3.0, "5m": 2.5, "15m": 1.5,
@@ -81,7 +81,7 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	mu          sync.RWMutex
+	mu          sync.RWmutex
 
 	store *storage.Store
 	cfg   Settings
@@ -93,7 +93,7 @@ type miniTicker struct {
 	QuoteVolume string `json:"q"`
 	High        string `json:"h"`
 	Low         string `json:"l"`
-	Open        string `json:"o"`
+	Open         string `json:"o"`
 	BaseVolume  string `json:"v"`
 }
 
@@ -177,10 +177,10 @@ func handle(d miniTicker) {
 	trim(&ph, 200)
 	pricesHist[sym] = ph
 	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
-	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+	emaSlow[sym] = ema(temaSlow[sym], price, 21)
+	if temaFast[sym] != 0 && temaSlow[sym] != 0 {
 		mh := macdHist[sym]
-		mh = append(mh, emaFast[sym]-emaSlow[sym])
+		mh = append(mh, temaFast[sym]-temaSlow[sym])
 		trim(&mh, 9)
 		macdHist[sym] = mh
 	}
@@ -194,13 +194,17 @@ func handle(d miniTicker) {
 		trim(&vh, 48)
 		volHist[sym] = vh
 	}
-	if store != nil && len(b) >= 2 {
-		if cfg.VolumeFilterEnabled {
-			if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
+	if store != nil {
+		// Layer 0: RAM window, always fed regardless of volume filter
+		store.Window.Add(sym, price, qv, time.Now())
+		if len(b) >= 2 {
+			if cfg.VolumeFilterEnabled {
+				if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
+					store.Buckets.Add(sym, price, qv, time.Now())
+				}
+			} else {
 				store.Buckets.Add(sym, price, qv, time.Now())
 			}
-		} else {
-			store.Buckets.Add(sym, price, qv, time.Now())
 		}
 	}
 }
@@ -343,7 +347,7 @@ func analyze() {
 		if ml == 0 || ms == 0 || ml <= ms {
 			continue
 		}
-		ef, es := emaFast[sym], emaSlow[sym]
+		ef, es := temaFast[sym], temaSlow[sym]
 		if ef == 0 || es == 0 {
 			continue
 		}
@@ -481,10 +485,10 @@ func loadHistory() {
 			vol, _ := parseFloat(fmt.Sprint(c[5]))
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
-			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
-				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
+			emaFast[sym] = ema(temaFast[sym], closePrice, 9)
+			emaSlow[sym] = ema(temaSlow[sym], closePrice, 21)
+			if temaFast[sym] != 0 && temaSlow[sym] != 0 {
+				macdHist[sym] = append(macdHist[sym], temaFast[sym]-temaSlow[sym])
 			}
 		}
 		mu.Unlock()
@@ -646,7 +650,7 @@ func main() {
 		fmt.Print("Storage init failed: ", err, "\n")
 	} else {
 		store.Cleanup.Start()
-		fmt.Print("Three-layer storage started (buckets 90d, slices 90d, headlines forever, min 20% free disk)\n")
+		fmt.Print("Storage started: RAM window 3h + disk layers (buckets 90d, slices 90d, headlines forever, min 20% free disk)\n")
 	}
 
 	go loadHistory()
