@@ -1,5 +1,10 @@
 package main
 
+import (
+	"strings"
+	"time"
+)
+
 // activeRVOL returns the RVOL multiplier for the current timeframe (Binance default path).
 func activeRVOL() float64 {
     if v, ok := cfg.RVOLByTimeframe[cfg.Timeframe]; ok {
@@ -61,7 +66,7 @@ func handle(t miniTicker) {
         buckets[t.Symbol] = append(b, [4]float64{float64(bk), price, price, vol})
         saveBucket(t.Symbol, bk, price, price, vol)
     } else {
-        last := &buckets[t.Symbol][len(buckets[t.Symbol])-1]
+        last := buckets[t.Symbol][len(buckets[t.Symbol])-1]
         if price < last[1] {
             last[1] = price
         }
@@ -69,6 +74,7 @@ func handle(t miniTicker) {
             last[2] = price
         }
         last[3] = vol
+        buckets[t.Symbol][len(buckets[t.Symbol])-1] = last
         saveBucket(t.Symbol, bk, last[1], last[2], vol)
     }
     trim(&buckets[t.Symbol], 500)
@@ -148,7 +154,7 @@ func handleOKX(t okxTicker) {
         buckets[sym] = append(b, [4]float64{float64(bk), price, price, vol})
         saveBucket(sym, bk, price, price, vol)
     } else {
-        last := &buckets[sym][len(buckets[sym])-1]
+        last := buckets[sym][len(buckets[sym])-1]
         if price < last[1] {
             last[1] = price
         }
@@ -156,6 +162,7 @@ func handleOKX(t okxTicker) {
             last[2] = price
         }
         last[3] = vol
+        buckets[sym][len(buckets[sym])-1] = last
         saveBucket(sym, bk, last[1], last[2], vol)
     }
     trim(&buckets[sym], 500)
