@@ -34,7 +34,16 @@ func analyze() {
         }
     }
     sort.Slice(results, func(i, j int) bool { return results[i].score > results[j].score })
-    _ = results
+    n := 10
+    if len(results) < n {
+        n = len(results)
+    }
+    if n > 0 {
+        fmt.Print("=== filtered ranking ===\n")
+        for i := 0; i < n; i++ {
+            fmt.Print(results[i].sym, " score=", results[i].score, "\n")
+        }
+    }
 }
 
 func printSessionRanking() {

@@ -124,7 +124,6 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 			}
 		}
 		analyze()
-		printSessionRanking()
 	}
 	return nil
 }
