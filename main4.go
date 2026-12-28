@@ -50,8 +50,8 @@ func handleBybit(t bybitTicker) {
     volHistTmp := volHist[t.Symbol]
     trim(&volHistTmp, 200)
     volHist[t.Symbol] = volHistTmp
-    emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, 9)
-    emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, 21)
+    emaFast[t.Symbol] = ema(emaFast[t.Symbol], price, cfg.MACDFast)
+    emaSlow[t.Symbol] = ema(emaSlow[t.Symbol], price, cfg.MACDSlow)
     if emaFast[t.Symbol] != 0 && emaSlow[t.Symbol] != 0 {
         macdHist[t.Symbol] = append(macdHist[t.Symbol], emaFast[t.Symbol]-emaSlow[t.Symbol])
         macdHistTmp := macdHist[t.Symbol]
