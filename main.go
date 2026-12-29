@@ -92,7 +92,7 @@ var (
 	store *storage.Store
 	cfg   Settings
 
-	watchMu sync.RWMutex
+	watchMu sync.RWMutext
 	watches = map[string]float64{} // symbol -> target price
 )
 
@@ -401,12 +401,12 @@ func analyze() {
 		var moneyIn string
 		if jump >= cfg.MoneyInThreshold {
 			if jump < 1000000 {
-				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(jump/1e3), "K")
+				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e3)), "K")
 			} else {
-				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(jump/1e6), "M")
+				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e6)), "M")
 			}
 		} else if jump > 0 {
-			moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(jump/1e3), "K")
+			moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e3)), "K")
 		} else {
 			moneyIn = "Quiet"
 		}
@@ -466,7 +466,7 @@ func analyze() {
 			}
 			fmt.Print(s.sym, " | ", s.p, " | Ups ", s.ups, "/", s.nbuckets,
 				" | RSI ", round1(s.r), " | RVOL ", round1(s.rv), "x | MACD ", tag,
-				" | Vol ", fmt.Sprint(s.vol/1e6), "M | ", s.moneyIn,
+				" | Vol ", fmt.Sprint(round4(s.vol/1e6)), "M | ", s.moneyIn,
 				" | Gemini ", gStr, " | TS ", tStr, "\n")
 		}
 		if cfg.SoundAlert {
@@ -477,6 +477,10 @@ func analyze() {
 
 func round1(v float64) float64 {
 	return float64(int(v*10+0.5)) / 10
+}
+
+func round4(v float64) float64 {
+	return float64(int(v*10000+0.5)) / 10000
 }
 
 func activeRVOL() float64 {
@@ -531,7 +535,7 @@ func printSessionRanking() {
 	sort.Slice(list, func(i, j int) bool { return list[i].vol > list[j].vol })
 	fmt.Print("\n=== Session Ranking ===\n")
 	for i, s := range list {
-		fmt.Print(i+1, ". ", s.name, " | Vol ", s.vol/1e6, "M\n")
+		fmt.Print(i+1, ". ", s.name, " | Vol ", round4(s.vol/1e6), "M\n")
 	}
 }
 
@@ -589,136 +593,6 @@ func loadHistory() {
 		}
 	}
 	fmt.Print("History loaded for ", loaded, " symbols\n")
-}
-
-func subscribe(conn *websocket.Conn, ex exchange) {
-	if ex.kind == "okx" {
-		sub := map[string]interface{}{
-			"op":   "subscribe",
-			"args": []map[string]string{{"channel": "tickers", "instType": "SPOT"}},
-		}
-		b, _ := json.Marshal(sub)
-		conn.WriteMessage(websocket.TextMessage, b)
-	} else if ex.kind == "bybit" {
-		symbols := []string{"BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "DOTUSDT", "LINKUSDT", "MATICUSDT", "LTCUSDT", "ATOMUSDT", "NEARUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "SUIUSDT", "INJUSDT", "TIAUSDT"}
-		args := make([]string, len(symbols))
-		for i, s := range symbols {
-			args[i] = "tickers." + s
-		}
-		sub := map[string]interface{}{"op": "subscribe", "args": args}
-		b, _ := json.Marshal(sub)
-		conn.WriteMessage(websocket.TextMessage, b)
-	}
-}
-
-func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
-	go func() {
-		ticker := time.NewTicker(20 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				if ex.kind == "okx" {
-					conn.WriteMessage(websocket.TextMessage, []byte("ping"))
-				} else if ex.kind == "bybit" {
-					conn.WriteMessage(websocket.TextMessage, []byte(`{"op":"ping"}`))
-				} else {
-					conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
-				}
-			case <-stop:
-				return
-			}
-		}
-	}()
-}
-
-func runConn(ex exchange, stop <-chan struct{}) error {
-	u, _ := url.Parse(ex.url)
-	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	fmt.Print("WebSocket connected via ", ex.name, ", waiting for data...\n")
-
-	subscribe(conn, ex)
-	startPinger(conn, ex, stop)
-
-	go func() {
-		<-stop
-		conn.Close()
-	}()
-
-	conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-	start := time.Now()
-	go func() {
-		ticker := time.NewTicker(2 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				printSessionRanking()
-			case <-stop:
-				return
-			}
-		}
-	}()
-	for {
-		if time.Since(start) > maxConnLifetime {
-			fmt.Print("Approaching 24h limit on ", ex.name, ", forcing reconnect...\n")
-			return nil
-		}
-		_, msg, err := conn.ReadMessage()
-		if err != nil {
-			return err
-		}
-		conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-		var data interface{} 
-		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
-			continue
-		}
-		switch v := data.(type) {
-		case map[string]interface{}:
-			if ex.kind == "okx" {
-				d, ok := v["data"].([]interface{})
-if ok {
-					for _, item := range d {
-						b, _ := json.Marshal(item)
-						var t okxTicker
-						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.InstId != "" {
-							handleOKX(t)
-						}
-					}
-				}
-			} else if ex.kind == "bybit" {
-				m, ok := v["data"].(map[string]interface{})
-if ok {
-					b, _ := json.Marshal(m)
-					var t bybitTicker
-					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-						handleBybit(t)
-					}
-				}
-			} else {
-				b, _ := json.Marshal(v)
-				var t miniTicker
-				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-					handle(t)
-				}
-			}
-		case []interface{}:
-			for _, item := range v {
-				b, _ := json.Marshal(item)
-				var t miniTicker
-				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-					handle(t)
-				}
-			}
-		}
-		analyze()
-		time.Sleep(5 * time.Second)
-	}
-	return nil
 }
 
 func testBinance() bool {
@@ -825,6 +699,136 @@ func startHTTP() {
 			fmt.Print("HTTP server error: ", err, "\n")
 		}
 	}()
+}
+
+func subscribe(conn *websocket.Conn, ex exchange) {
+	if ex.kind == "okx" {
+		sub := map[string]interface{}{
+			"op":   "subscribe",
+			"args": []map[string]string{{"channel": "tickers", "instType": "SPOT"}},
+		}
+		b, _ := json.Marshal(sub)
+		conn.WriteMessage(websocket.TextMessage, b)
+	} else if ex.kind == "bybit" {
+		symbols := []string{"BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "DOTUSDT", "LINKUSDT", "MATICUSDT", "LTCUSDT", "ATOMUSDT", "NEARUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "SUIUSDT", "INJUSDT", "TIAUSDT"}
+		args := make([]string, len(symbols))
+		for i, s := range symbols {
+			args[i] = "tickers." + s
+		}
+		sub := map[string]interface{}{"op": "subscribe", "args": args}
+		b, _ := json.Marshal(sub)
+		conn.WriteMessage(websocket.TextMessage, b)
+	}
+}
+
+func startPinger(conn *websocket.Conn, ex exchange, stop <-chan struct{}) {
+	go func() {
+		ticker := time.NewTicker(20 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if ex.kind == "okx" {
+					conn.WriteMessage(websocket.TextMessage, []byte("ping"))
+				} else if ex.kind == "bybit" {
+					conn.WriteMessage(websocket.TextMessage, []byte(`{"op":"ping"}`))
+				} else {
+					conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
+				}
+			case <-stop:
+				return
+			}
+		}
+	}()
+}
+
+func runConn(ex exchange, stop <-chan struct{}) error {
+	u, _ := url.Parse(ex.url)
+	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	fmt.Print("WebSocket connected via ", ex.name, ", waiting for data...\n")
+
+	subscribe(conn, ex)
+	startPinger(conn, ex, stop)
+
+	go func() {
+		<-stop
+		conn.Close()
+	}()
+
+	conn.SetReadDeadline(time.Now().Add(65 * time.Second))
+	start := time.Now()
+	go func() {
+		ticker := time.NewTicker(2 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				printSessionRanking()
+			case <-stop:
+				return
+			}
+		}
+	}()
+	for {
+		if time.Since(start) > maxConnLifetime {
+			fmt.Print("Approaching 24h limit on ", ex.name, ", forcing reconnect...\n")
+			return nil
+		}
+		_, msg, err := conn.ReadMessage()
+		if err != nil {
+			return err
+		}
+		conn.SetReadDeadline(time.Now().Add(65 * time.Second))
+		var data interface{} 
+		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
+			continue
+		}
+		switch v := data.(type) {
+		case map[string]interface{}:
+			if ex.kind == "okx" {
+				d, ok := v["data"].([]interface{})
+				if ok {
+					for _, item := range d {
+						b, _ := json.Marshal(item)
+						var t okxTicker
+						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.InstId != "" {
+							handleOKX(t)
+						}
+					}
+				}
+			} else if ex.kind == "bybit" {
+				m, ok := v["data"].(map[string]interface{})
+				if ok {
+					b, _ := json.Marshal(m)
+					var t bybitTicker
+					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+						handleBybit(t)
+					}
+				}
+			} else {
+				b, _ := json.Marshal(v)
+				var t miniTicker
+				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+					handle(t)
+				}
+			}
+		case []interface{}:
+			for _, item := range v {
+				b, _ := json.Marshal(item)
+				var t miniTicker
+				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+					handle(t)
+				}
+			}
+		}
+		analyze()
+		time.Sleep(5 * time.Second)
+	}
+	return nil
 }
 
 func main() {
