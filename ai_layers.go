@@ -59,7 +59,7 @@ var (
 func initGemini() {
 	geminiOnce.Do(func() {
 		_ = godotenv.Load(".env")
-		geminiKey = os.LookupEnv("GEMINI_API_KEY")
+		geminiKey, _ = os.LookupEnv("GEMINI_API_KEY")
 	})
 }
 
