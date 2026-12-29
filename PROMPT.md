@@ -7,7 +7,7 @@ CONTEXT
 
 LAYER 1 — GEMINI
 - Read API key from environment variable GEMINI_API_KEY loaded from a .env file. Never hardcode.
-- Model: gemini-2.5-flash via Google AI Studio API.
+- Model: gemini-3.5-flash-lite via Google AI Studio API.
 - When coins pass filters, send Gemini per batch: symbol, last 4-5 candles on the filter timeframe (open, high, low, close, volume), computed indicators, timeframe name.
 - Ask Gemini to compare the batch and rank which coin has the strongest near-term bullish signal, returning a confidence score 0-100 per coin.
 - Require strict JSON output: symbol, confidence (number), reason (short string).
