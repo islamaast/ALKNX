@@ -95,7 +95,7 @@ type miniTicker struct {
 	QuoteVolume string `json:"q"`
 	High        string `json:"h"`
 	Low         string `json:"l"`
-	Open         string `json:"o"`
+	Open        string `json:"o"`
 	BaseVolume  string `json:"v"`
 }
 
@@ -200,7 +200,6 @@ func handle(d miniTicker) {
 		volHist[sym] = vh
 	}
 	if store != nil {
-		// Layer 0: RAM window, always fed regardless of volume filter
 		store.Window.Add(sym, price, qv, time.Now())
 		if len(b) >= 2 {
 			if cfg.VolumeFilterEnabled {
@@ -377,18 +376,40 @@ func analyze() {
 	sort.Slice(res, func(i, j int) bool { return res[i].ups > res[j].ups })
 	fmt.Print("[DATA] tracking ", tracked, " symbols | buckets filled: ", filled, "\n")
 	if len(res) > 0 {
+		// Cap at 10 coins for the AI layers per PROMPT.md
+		n := 10
+		if len(res) < n {
+			n = len(res)
+		}
+		batch := res[:n]
+
+		// Call both AI layers concurrently — failures never crash the scanner
+		geminiOut, tsOut := runAILayers(batch, cfg.Timeframe)
+
 		fmt.Print("\n=== Opportunities ===\n")
-		for i, r := range res {
-			if i >= 12 {
-				break
-			}
+		for i, r := range batch {
 			tag := "Watch"
 			if r.ef > r.es {
 				tag = "Bullish"
 			}
+			g := geminiOut[r.sym]
+			gStr := "unavailable"
+			if g.Confidence >= 0 {
+				gStr = fmt.Sprint(g.Confidence)
+				if g.Unreliable {
+					gStr += " (unreliable)"
+				}
+			}
+			t := tsOut[r.sym]
+			tStr := "unavailable"
+			if t.Confidence >= 0 {
+				tStr = fmt.Sprint(t.Confidence)
+			}
 			fmt.Print(r.sym, " | ", r.p, " | Ups ", r.ups, "/", len(buckets[r.sym]),
 				" | RSI ", r.r, " | RVOL ", r.rv, "x | MACD ", tag,
-				" | Vol ", r.vol/1e6, "M | ", r.moneyIn, "\n")
+				" | Vol ", r.vol/1e6, "M | ", r.moneyIn,
+				" | Gemini ", gStr, " | TS ", tStr, "\n")
+			_ = i
 		}
 		if cfg.SoundAlert {
 			fmt.Print("\a")
