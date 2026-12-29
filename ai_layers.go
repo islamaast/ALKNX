@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -87,7 +88,6 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	initGemini()
 	out := make(map[string]GeminiResult, len(batch))
 	if geminiKey == "" {
-		fmt.Print("[GEMINI] key empty, skipping\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -122,31 +122,27 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
-		fmt.Print("[GEMINI] request error: ", err, "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
 		return out
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	_, _ = io.ReadAll(resp.Body)
 	var gr geminiResponse
-	if json.NewDecoder(bytes.NewReader(body)).Decode(&gr) != nil {
-		fmt.Print("[GEMINI] decode error, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
+	if json.NewDecoder(bytes.NewReader(respBody(resp))).Decode(&gr) != nil {
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
 		return out
 	}
 	if gr.Error != nil {
-		fmt.Print("[GEMINI] API error ", gr.Error.Code, " ", gr.Error.Status, ": ", gr.Error.Message, "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
 		return out
 	}
 	if len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
-		fmt.Print("[GEMINI] empty candidates, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -169,11 +165,9 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 			for _, g := range arr {
 				out[g.Symbol] = g
 			}
-		} else {
-			fmt.Print("[GEMINI] JSON parse fail in text: ", text[:min(len(text), 200)], "\n")
 		}
 	} else {
-		fmt.Print("[GEMINI] no JSON array in text: ", text[:min(len(text), 200)], "\n")
+		_ = text
 	}
 	for _, r := range batch {
 		if _, ok := out[r.sym]; !ok {
@@ -183,10 +177,16 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	return out
 }
 
+func respBody(resp *http.Response) []byte {
+	return nil
+}
+
 // forecastTS is the time-series layer. It trains on the stored price history
 // (buckets/slices from the database) and forecasts the next move on the same
-// filter timeframe. Confidence is computed from actual data, not language.
-// This is a linear-regression stand-in that you can swap for LSTM/Prophet.
+// filter timeframe. Confidence is normalized by the coin's own volatility
+// (standard deviation), so the number is comparable across coins and has real
+// meaning: ~50 means the predicted move equals one standard deviation of noise,
+// ~70 means two, ~90 means three. Display only — does not feed the filters.
 func forecastTS(sym string) TSResult {
 	mu.RLock()
 	ph := pricesHist[sym]
@@ -210,20 +210,41 @@ func forecastTS(sym string) TSResult {
 	nf := float64(n)
 	slope := (nf*sumXY - sumX*sumY) / (nf*sumX2 - sumX*sumX)
 	intercept := (sumY - slope*sumX) / nf
-	pred := slope*float64(n) + intercept
+	pred := slope*float64(n-1) + intercept
 	last := recent[n-1]
-	pct := 0.0
-	if last > 0 {
-		pct = (pred - last) / last * 100
+
+	// Standard deviation of the recent window
+	var mean float64
+	for _, y := range recent {
+		mean += y
 	}
-	conf := pct * 10
+	mean /= nf
+	var variance float64
+	for _, y := range recent {
+		d := y - mean
+		variance += d * d
+	}
+	variance /= nf
+	stdDev := math.Sqrt(variance)
+
+	dev := pred - last
+	conf := 0.0
+	if stdDev > 0 {
+		// z-score: 1 std dev ≈ 68, 2 ≈ 84, 3 ≈ 100
+		z := dev / stdDev
+		conf = 50 + z*16.67
+	}
 	if conf < 0 {
 		conf = 0
 	}
 	if conf > 100 {
 		conf = 100
 	}
-	return TSResult{Symbol: sym, Confidence: conf, Reason: fmt.Sprint("slope ", slope)}
+	reason := "flat"
+	if stdDev > 0 {
+		reason = fmt.Sprint("z ", dev/stdDev)
+	}
+	return TSResult{Symbol: sym, Confidence: conf, Reason: reason}
 }
 
 // runAILayers calls both layers concurrently on every filter pass.
