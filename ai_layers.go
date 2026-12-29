@@ -63,7 +63,7 @@ func initGemini() {
 	})
 }
 
-// callGemini sends a batch of filtered coins to Gemini 2.5 Flash and returns
+// callGemini sends a batch of filtered coins to Gemini 3.5 Flash Lite and returns
 // a confidence score 0-100 per coin. Memecoins younger than 7 days are marked
 // unreliable. On any failure it returns "unavailable" for every coin.
 func callGemini(batch []result, timeframe string) map[string]GeminiResult {
@@ -100,7 +100,7 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 
 	reqBody := geminiRequest{Contents: []geminiContent{{Parts: []geminiPart{{Text: b.String()}}}}}
 	data, _ := json.Marshal(reqBody)
-	url := "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + geminiKey
+	url := "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + geminiKey
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
