@@ -25,7 +25,8 @@ type GeminiResult struct {
 
 // TSResult is one coin's score from the time-series layer.
 type TSResult struct {
-	Symbol     string  `json:"confidence"`
+	Symbol     string  `json:"symbol"`
+	Confidence float64 `json:"confidence"`
 	Reason     string  `json:"reason"`
 }
 
