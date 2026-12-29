@@ -153,7 +153,7 @@ func ema(prev, price float64, period int) float64 {
 
 func handle(d miniTicker) {
 	price, _ := parseFloat(d.Close)
-	qv, _ := parseFloat(d.Close)
+	qv, _ := parseFloat(d.QuoteVolume)
 	sym := d.Symbol
 	mu.Lock()
 	defer mu.Unlock()
