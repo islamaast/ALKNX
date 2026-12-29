@@ -155,6 +155,9 @@ func handle(d miniTicker) {
 	price, _ := parseFloat(d.Close)
 	qv, _ := parseFloat(d.QuoteVolume)
 	sym := d.Symbol
+	if !strings.HasSuffix(sym, "USDT") {
+		return
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	tickers[sym] = price
