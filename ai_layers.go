@@ -50,6 +50,11 @@ type geminiResponse struct {
 			} `json:"parts"`
 		} `json:"content"`
 	} `json:"candidates"`
+	Error *struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Status  string `json:"status"`
+	} `json:"error"`
 }
 
 var (
@@ -76,6 +81,7 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	initGemini()
 	out := make(map[string]GeminiResult, len(batch))
 	if geminiKey == "" {
+		fmt.Print("[GEMINI] key empty, skipping\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -110,6 +116,7 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
+		fmt.Print("[GEMINI] request error: ", err, "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -118,7 +125,22 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	var gr geminiResponse
-	if json.NewDecoder(bytes.NewReader(body)).Decode(&gr) != nil || len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&gr) != nil {
+		fmt.Print("[GEMINI] decode error, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
+		for _, r := range batch {
+			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
+		}
+		return out
+	}
+	if gr.Error != nil {
+		fmt.Print("[GEMINI] API error ", gr.Error.Code, " ", gr.Error.Status, ": ", gr.Error.Message, "\n")
+		for _, r := range batch {
+			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
+		}
+		return out
+	}
+	if len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
+		fmt.Print("[GEMINI] empty candidates, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -133,7 +155,11 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 			for _, g := range arr {
 				out[g.Symbol] = g
 			}
+		} else {
+			fmt.Print("[GEMINI] JSON parse fail in text: ", text[:min(len(text), 200)], "\n")
 		}
+	} else {
+		fmt.Print("[GEMINI] no JSON array in text: ", text[:min(len(text), 200)], "\n")
 	}
 	for _, r := range batch {
 		if _, ok := out[r.sym]; !ok {
@@ -205,4 +231,11 @@ func runAILayers(batch []result, timeframe string) (map[string]GeminiResult, map
 	}()
 	wg.Wait()
 	return geminiOut, tsOut
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
