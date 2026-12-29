@@ -20,18 +20,20 @@ import (
 
 type Settings struct {
 	VolumeFilterEnabled bool               `json:"volume_filter_enabled"`
-	VolumeMin          float64            `json:"volume_min"`
-	Min24hVolume       float64            `json:"min_24h_volume"`
-	RSIFilterEnabled   bool               `json:"rsi_filter_enabled"`
-	RVOLFilterEnabled  bool               `json:"rvol_filter_enabled"`
-	RVOLMultiplier     float64            `json:"rvol_multiplier"`
-	RVOLByTimeframe    map[string]float64 `json:"rvol_by_timeframe"`
-	Timeframe          string             `json:"timeframe"`
-	MinUpBuckets       int                `json:"min_up_buckets"`
-	RSIMin             float64            `json:"rsi_min"`
-	RSIMax             float64            `json:"rsi_max"`
-	SoundAlert         bool               `json:"sound_alert"`
-	MoneyInThreshold   float64            `json:"money_in_threshold"`
+	VolumeMin           float64            `json:"volume_min"`
+	Min24hVolume        float64            `json:"min_24h_volume"`
+	RSIFilterEnabled    bool               `json:"rsi_filter_enabled"`
+	RVOLFilterEnabled   bool               `json:"rvol_filter_enabled"`
+	RVOLMultiplier      float64            `json:"rvol_multiplier"`
+	RVOLByTimeframe     map[string]float64 `json:"rvol_by_timeframe"`
+	Timeframe           string             `json:"timeframe"`
+	MinUpBuckets        int                `json:"min_up_buckets"`
+	RSIMin              float64            `json:"rsi_min"`
+	RSIMax              float64            `json:"rsi_max"`
+	SoundAlert          bool               `json:"sound_alert"`
+	MoneyInThreshold    float64            `json:"money_in_threshold"`
+	MACDFastPeriod      int                `json:"macd_fast_period"`
+	MACDSlowPeriod      int                `json:"macd_slow_period"`
 }
 
 var defaults = Settings{
@@ -51,6 +53,8 @@ var defaults = Settings{
 	RSIMax:           75,
 	SoundAlert:       true,
 	MoneyInThreshold: 50000,
+	MACDFastPeriod:   9,
+	MACDSlowPeriod:   21,
 }
 
 type exchange struct {
@@ -87,6 +91,7 @@ var (
 
 	store *storage.Store
 	cfg   Settings
+	settingsPath = "settings.json"
 )
 
 type miniTicker struct {
@@ -113,7 +118,7 @@ type bybitTicker struct {
 
 func loadSettings() {
 	cfg = defaults
-	if f, err := os.Open("settings.json"); err == nil {
+	if f, err := os.Open(settingsPath); err == nil {
 		defer f.Close()
 		json.NewDecoder(f).Decode(&cfg)
 		for k, v := range defaults.RVOLByTimeframe {
@@ -124,17 +129,31 @@ func loadSettings() {
 		if cfg.Min24hVolume == 0 {
 			cfg.Min24hVolume = 1_000_000
 		}
+		if cfg.MACDFastPeriod == 0 {
+			cfg.MACDFastPeriod = 9
+		}
+		if cfg.MACDSlowPeriod == 0 {
+			cfg.MACDSlowPeriod = 21
+		}
 	} else {
-		f, _ := os.Create("settings.json")
-		enc := json.NewEncoder(f)
-		enc.SetIndent("", "  ")
-		enc.Encode(defaults)
-		f.Close()
+		saveSettings()
 	}
 	windowSec = tfMap[cfg.Timeframe]
 	if windowSec == 0 {
 		windowSec = 180
 	}
+}
+
+func saveSettings() {
+	f, err := os.Create(settingsPath)
+	if err != nil {
+		fmt.Print("Failed to save settings: ", err, "\n")
+		return
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	enc.Encode(cfg)
 }
 
 func trim[T any](s *[]T, n int) {
@@ -184,11 +203,15 @@ func handle(d miniTicker) {
 	ph = append(ph, price)
 	trim(&ph, 200)
 	pricesHist[sym] = ph
-	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
-	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
+	mu.RUnlock()
+	ef := ema(emaFast[sym], price, cfg.MACDFastPeriod)
+	es := ema(emaSlow[sym], price, cfg.MACDSlowPeriod)
+	mu.Lock()
+	emaFast[sym] = ef
+	emaSlow[sym] = es
+	if ef != 0 && es != 0 {
 		mh := macdHist[sym]
-		mh = append(mh, emaFast[sym]-emaSlow[sym])
+		mh = append(mh, ef-es)
 		trim(&mh, 9)
 		macdHist[sym] = mh
 	}
@@ -206,14 +229,14 @@ func handle(d miniTicker) {
 		store.Window.Add(sym, price, qv, time.Now())
 		if len(b) >= 2 {
 			if cfg.VolumeFilterEnabled {
-				if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
-					store.Buckets.Add(sym, price, qv, time.Now())
-				}
-			} else {
-				store.Buckets.Add(sym, price, qv, time.Now())
-			}
-		}
-	}
+                if b[len(b)-1][3]-b[len(b)-2][3] >= cfg.VolumeMin {
+                    store.Buckets.Add(sym, price, qv, time.Now())
+                }
+            } else {
+                store.Buckets.Add(sym, price, qv, time.Now())
+            }
+        }
+    }
 }
 
 func handleOKX(t okxTicker) {
@@ -257,17 +280,17 @@ func rsi(sym string) float64 {
 	for i := 1; i < len(recent); i++ {
 		diff := recent[i] - recent[i-1]
 		if diff > 0 {
-			g += diff
-		} else {
-			l -= diff
-		}
-	}
-	ag := g / 14
-	al := l / 14
-	if al == 0 {
-		return 100
-	}
-	return 100 - 100/(1+ag/al)
+            g += diff
+        } else {
+            l -= diff
+        }
+    }
+    ag := g / 14
+    al := l / 14
+    if al == 0 {
+        return 100
+    }
+    return 100 - 100/(1+ag/al)
 }
 
 func rvol(sym string) float64 {
@@ -310,130 +333,130 @@ func analyze() {
 	for sym, vol := range volumes {
 		tracked++
 		if cfg.Min24hVolume > 0 && vol < cfg.Min24hVolume {
-			continue
-		}
-		b := buckets[sym]
-		if len(b) >= 2 {
-			filled++
-		}
-		// cheap filters before any indicator math
-		if len(b) < 2 {
-			continue
-		}
-		if cfg.VolumeFilterEnabled && b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
-			continue
-		}
-		ups := 0
-		for i := 1; i < len(b); i++ {
-			if b[i][2] > b[i-1][2] {
-				ups++
-			}
-		}
-		if ups < cfg.MinUpBuckets {
-			continue
-		}
-		r := rsi(sym)
-		if cfg.RSIFilterEnabled {
-			if r < 0 || r < cfg.RSIMin || r > cfg.RSIMax {
-				continue
-			}
-		} else if r < 0 {
-			continue
-		}
-		rv := rvol(sym)
-		if cfg.RVOLFilterEnabled {
-			if rv < 0 || rv < activeRVOL() {
-				continue
-			}
-		} else if rv < 0 {
-			rv = 0
-		}
-		ml, ms := macdSignal(sym)
-		if ml == 0 || ms == 0 || ml <= ms {
-			continue
-		}
-		ef, es := emaFast[sym], emaSlow[sym]
-		if ef == 0 || es == 0 {
-			continue
-		}
-		jump := volumes[sym] - prevVolumes[sym]
-		var moneyIn string
-		if jump >= cfg.MoneyInThreshold {
-			if jump < 1000000 {
-				moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
-			} else {
-				moneyIn = fmt.Sprint("Money In: ", jump/1e6, "M")
-			}
-		} else if jump > 0 {
-			moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
-		} else {
-			moneyIn = "Quiet"
-		}
-		res = append(res, result{sym, moneyIn, ups, r, rv, ef, es, vol, tickers[sym]})
-	}
-	sort.Slice(res, func(i, j int) bool { return res[i].ups > res[j].ups })
+            continue
+        }
+        b := buckets[sym]
+        if len(b) >= 2 {
+            filled++
+        }
+        // cheap filters before any indicator math
+        if len(b) < 2 {
+            continue
+        }
+        if cfg.VolumeFilterEnabled && b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
+            continue
+        }
+        ups := 0
+        for i := 1; i < len(b); i++ {
+            if b[i][2] > b[i-1][2] {
+                ups++
+            }
+        }
+        if ups < cfg.MinUpBuckets {
+            continue
+        }
+        r := rsi(sym)
+        if cfg.RSIFilterEnabled {
+            if r < 0 || r < cfg.RSIMin || r > cfg.RSIMax {
+                continue
+            }
+        } else if r < 0 {
+            continue
+        }
+        rv := rvol(sym)
+        if cfg.RVOLFilterEnabled {
+            if rv < 0 || rv < activeRVOL() {
+                continue
+            }
+        } else if rv < 0 {
+            rv = 0
+        }
+        ml, ms := macdSignal(sym)
+        if ml == 0 || ms == 0 || ml <= ms {
+            continue
+        }
+        ef, es := emaFast[sym], emaSlow[sym]
+        if ef == 0 || es == 0 {
+            continue
+        }
+        jump := volumes[sym] - prevVolumes[sym]
+        var moneyIn string
+        if jump >= cfg.MoneyInThreshold {
+            if jump < 1000000 {
+                moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
+            } else {
+                moneyIn = fmt.Sprint("Money In: ", jump/1e6, "M")
+            }
+        } else if jump > 0 {
+            moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
+        } else {
+            moneyIn = "Quiet"
+        }
+        res = append(res, result{sym, moneyIn, ups, r, rv, ef, es, vol, tickers[sym]})
+    }
+    sort.Slice(res, func(i, j int) bool { return res[i].ups > res[j].ups })
 
-	fmt.Print("[DATA] tracking ", tracked, " symbols | buckets filled: ", filled, "\n")
+    fmt.Print("[DATA] tracking ", tracked, " symbols | buckets filled: ", filled, "\n")
 
-	if len(res) == 0 {
-		mu.RUnlock()
-		return
-	}
+    if len(res) == 0 {
+        mu.RUnlock()
+        return
+    }
 
-	// snapshot bucket counts so the goroutine never touches locked maps
-	type snap struct {
-		sym, moneyIn string
-		ups          int
-		r, rv, ef, es, vol, p float64
-		nbuckets     int
-	}
-	n := 10
-	if len(res) < n {
-		n = len(res)
-	}
-	batch := make([]snap, 0, n)
-	for i := 0; i < n; i++ {
-		rr := res[i]
-		batch = append(batch, snap{rr.sym, rr.moneyIn, rr.ups, rr.r, rr.rv, rr.ef, rr.es, rr.vol, rr.p, len(buckets[rr.sym])})
-	}
-	tf := cfg.Timeframe
-	mu.RUnlock()
+    // snapshot bucket counts so the goroutine never touches locked maps
+    type snap struct {
+        sym, moneyIn string
+        ups          int
+        r, rv, ef, es, vol, p float64
+        nbuckets     int
+    }
+    n := 10
+    if len(res) < n {
+        n = len(res)
+    }
+    batch := make([]snap, 0, n)
+    for i := 0; i < n; i++ {
+        rr := res[i]
+        batch = append(batch, snap{rr.sym, rr.moneyIn, rr.ups, rr.r, rr.rv, rr.ef, rr.es, rr.vol, rr.p, len(buckets[rr.sym])})
+    }
+    tf := cfg.Timeframe
+    mu.RUnlock()
 
-	// AI layers + printing off the hot path, never holding the lock
-	go func(b []snap, timeframe string) {
-		aiBatch := make([]result, len(b))
-		for i, s := range b {
-			aiBatch[i] = result{s.sym, s.moneyIn, s.ups, s.r, s.rv, s.ef, s.es, s.vol, s.p}
-		}
-		geminiOut, tsOut := runAILayers(aiBatch, timeframe)
-		fmt.Print("\n=== Opportunities ===\n")
-		for _, s := range b {
-			tag := "Watch"
-			if s.ef > s.es {
-				tag = "Bullish"
-			}
-			g := geminiOut[s.sym]
-			gStr := "unavailable"
-			if g.Confidence >= 0 {
-				gStr = fmt.Sprint(g.Confidence)
-				if g.Unreliable {
-					gStr += " (unreliable)"
-				}
-			}
-			t := tsOut[s.sym]
-			tStr := "unavailable"
-			if t.Confidence >= 0 {
-				tStr = fmt.Sprint(t.Confidence)
-			}
-			fmt.Print(s.sym, " | ", s.p, " | Ups ", s.ups, "/", s.nbuckets,
-				" | RSI ", s.r, " | RVOL ", s.rv, "x | MACD ", tag,
-				" | Vol ", s.vol/1e6, "M | ", s.moneyIn,
-				" | Gemini ", gStr, " | TS ", tStr, "\n")
-		}
-		if cfg.SoundAlert {
-			fmt.Print("\a")
-		}
-	}(batch, tf)
+    // AI layers + printing off the hot path, never holding the lock
+    go func(b []snap, timeframe string) {
+        aiBatch := make([]result, len(b))
+        for i, s := range b {
+            aiBatch[i] = result{s.sym, s.moneyIn, s.ups, s.r, s.rv, s.ef, s.es, s.vol, s.p}
+        }
+        geminiOut, tsOut := runAILayers(aiBatch, timeframe)
+        fmt.Print("\n=== Opportunities ===\n")
+        for _, s := range b {
+            tag := "Watch"
+            if s.ef > s.es {
+                tag = "Bullish"
+            }
+            g := geminiOut[s.sym]
+            gStr := "unavailable"
+            if g.Confidence >= 0 {
+                gStr = fmt.Sprint(g.Confidence)
+                if g.Unreliable {
+                    gStr += " (unreliable)"
+                }
+            }
+            t := tsOut[s.sym]
+            tStr := "unavailable"
+            if t.Confidence >= 0 {
+                tStr = fmt.Sprint(t.Confidence)
+            }
+            fmt.Print(s.sym, " | ", s.p, " | Ups ", s.ups, "/", s.nbuckets,
+                " | RSI ", s.r, " | RVOL ", s.rv, "x | MACD ", tag,
+                " | Vol ", s.vol/1e6, "M | ", s.moneyIn,
+                " | Gemini ", gStr, " | TS ", tStr, "\n")
+        }
+        if cfg.SoundAlert {
+            fmt.Print("\a")
+        }
+    }(batch, tf)
 }
 
 func activeRVOL() float64 {
@@ -517,6 +540,9 @@ func loadHistory() {
 		}
 	}
 	loaded := 0
+	mu.RLock()
+	fastP, slowP := cfg.MACDFastPeriod, cfg.MACDSlowPeriod
+	mu.RUnlock()
 	for _, sym := range symbols {
 		u := fmt.Sprint("https://api.binance.com/api/v3/klines?symbol=", sym, "&interval=", cfg.Timeframe, "&limit=50")
 		r, err := http.Get(u)
@@ -533,8 +559,8 @@ func loadHistory() {
 			vol, _ := parseFloat(fmt.Sprint(c[5]))
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
+			emaFast[sym] = ema(emaFast[sym], closePrice, fastP)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, slowP)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
@@ -650,7 +676,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else if ex.kind == "bybit" {
-				if d, ok := v["data"].(map[string]interface{}); ok {
+				if d, ok := v["data"].(map[string]interface {}); ok {
 					b, _ := json.Marshal(d)
 					var t bybitTicker
 					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
@@ -689,8 +715,115 @@ func testBinance() bool {
 	return true
 }
 
+// ---------- HTTP API ----------
+
+func handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case "GET":
+		mu.RLock()
+		defer mu.RUnlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(cfg)
+	case "POST":
+		var incoming Settings
+		if err := json.NewDecoder(r.Body).Decode(&incoming); err != nil {
+            http.Error(w, "bad json", 400)
+            return
+        }
+        mu.Lock()
+        if incoming.VolumeFilterEnabled != cfg.VolumeFilterEnabled || incoming.VolumeMin != 0 {
+            cfg.VolumeFilterEnabled = incoming.VolumeFilterEnabled
+        }
+        if incoming.VolumeMin > 0 {
+            cfg.VolumeMin = incoming.VolumeMin
+        }
+        if incoming.Min24hVolume > 0 {
+            cfg.Min24hVolume = incoming.Min24hVolume
+        }
+        cfg.RSIFilterEnabled = incoming.RSIFilterEnabled
+        if incoming.RSIMin > 0 {
+            cfg.RSIMin = incoming.RSIMin
+        }
+        if incoming.RSIMax > 0 {
+            cfg.RSIMax = incoming.RSIMax
+        }
+        cfg.RVOLFilterEnabled = incoming.RVOLFilterEnabled
+        if incoming.RVOLMultiplier > 0 {
+            cfg.RVOLMultiplier = incoming.RVOLMultiplier
+        }
+        if incoming.RVOLByTimeframe != nil {
+            for k, v := range incoming.RVOLByTimeframe {
+                cfg.RVOLByTimeframe[k] = v
+            }
+        }
+        if incoming.Timeframe != "" {
+            if _, ok := tfMap[incoming.Timeframe]; ok {
+                cfg.Timeframe = incoming.Timeframe
+                windowSec = tfMap[incoming.Timeframe]
+            }
+        }
+        if incoming.MinUpBuckets > 0 {
+            cfg.MinUpBuckets = incoming.MinUpBuckets
+        }
+        if incoming.SoundAlert != cfg.SoundAlert {
+            cfg.SoundAlert = incoming.SoundAlert
+        }
+        if incoming.MoneyInThreshold > 0 {
+            cfg.MoneyInThreshold = incoming.MoneyInThreshold
+        }
+        if incoming.MACDFastPeriod > 0 {
+            cfg.MACDFastPeriod = incoming.MACDFastPeriod
+        }
+        if incoming.MACDSlowPeriod > 0 {
+            cfg.MACDSlowPeriod = incoming.MACDSlowPeriod
+        }
+        saveSettings()
+        mu.Unlock()
+        w.Header().Set("Content-Type", "application/json")
+        mu.RLock()
+        json.NewEncoder(w).Encode(cfg)
+        mu.RUnlock()
+    default:
+        http.Error(w, "method not allowed", 405)
+    }
+}
+
+func handleWatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	sym := strings.ToUpper(r.URL.Query().Get("symbol"))
+	if sym == "" || !strings.HasSuffix(sym, "USDT") {
+        http.Error(w, "symbol required, e.g. ?symbol=BTCUSDT", 400)
+        return
+    }
+    mu.RLock()
+    p, ok := tickers[sym]
+    mu.RUnlock()
+    if !ok {
+        http.Error(w, "symbol not tracked", 404)
+        return
+    }
+    w.Header().Set("Content-Type", "application/json")
+    json.NewEncoder(w).Encode(map[string]interface{}{"symbol": sym, "price": p})
+}
+
+func startHTTPServer() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/settings", handleSettings)
+	mux.HandleFunc("/watch", handleWatch)
+	go func() {
+        fmt.Print("HTTP API listening on :8080 (/settings, /watch)\n")
+        if err := http.ListenAndServe(":8080", mux); err != nil {
+            fmt.Print("HTTP server failed: ", err, "\n")
+        }
+    }()
+}
+
 func main() {
 	loadSettings()
+	startHTTPServer()
 
 	var err error
 	store, err = storage.New("/data")
