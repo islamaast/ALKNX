@@ -678,26 +678,30 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		}
 		var data interface{} 
 		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
-			continue
-		}
-		switch v := data.(type) {
-		case map[string]interface{}:
-			if ex.kind == "okx" {
-				if d, ok := v["data"].([]interface{}), ok {
-					for _, item := range d {
-						b, _ := json.Marshal(item)
-						var t okxTicker
-						if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.InstId != "" {
-							handleOKX(t)
-						}
-					}
+	continue
+}
+switch v := data.(type) {
+case map[string]interface{}:
+	if ex.kind == "okx" {
+		if d, ok := v["data"].([]interface{}); ok {
+			for _, item := range d {
+				b, _ := json.Marshal(item)
+				var t okxTicker
+				if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.InstId != "" {
+					handleOKX(t)
 				}
-			} else if ex.kind == "bybit" {
-			if m, ok := v["data"].(map[string]interface{}), ok {
-					b, _ := json.Marshal(d)
-					var t bybitTicker
-					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
-						handleBybit(t)
+			}
+		}
+	} else if ex.kind == "bybit" {
+		if m, ok := v["data"].(map[string]interface{}); ok {
+			b, _ := json.Marshal(m)
+			var t bybitTicker
+			if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
+				handleBybit(t)
+			}
+		}
+	}
+}
 					}
 				}
 			} else {
