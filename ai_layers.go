@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -24,8 +25,7 @@ type GeminiResult struct {
 
 // TSResult is one coin's score from the time-series layer.
 type TSResult struct {
-	Symbol     string  `json:"symbol"`
-	Confidence float64 `json:"confidence"`
+	Symbol     string  `json:"confidence"`
 	Reason     string  `json:"reason"`
 }
 
@@ -59,6 +59,11 @@ var (
 func initGemini() {
 	geminiOnce.Do(func() {
 		_ = godotenv.Load(".env")
+		if geminiKey == "" {
+			if exe, err := os.Executable(); err == nil {
+				_ = godotenv.Load(filepath.Join(filepath.Dir(exe), ".env"))
+			}
+		}
 		geminiKey, _ = os.LookupEnv("GEMINI_API_KEY")
 	})
 }
