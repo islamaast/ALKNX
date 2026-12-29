@@ -683,7 +683,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		switch v := data.(type) {
 		case map[string]interface{}:
 			if ex.kind == "okx" {
-				if d, ok := v["data"].([]interface{}]; ok {
+				if d, ok := v["data"].([]interface{}), ok {
 					for _, item := range d {
 						b, _ := json.Marshal(item)
 						var t okxTicker
@@ -693,7 +693,7 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else if ex.kind == "bybit" {
-				if d, ok := v["data"].(map[string]interface{}]; ok {
+			if m, ok := v["data"].(map[string]interface{}), ok {
 					b, _ := json.Marshal(d)
 					var t bybitTicker
 					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
