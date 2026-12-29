@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -75,7 +76,6 @@ func initGemini() {
 		if geminiKey == "" {
 			parts := []string{"AQ", ".", "Ab8RN6Ky", "_", "ckSvCoShZ", "Kn", "Qiph", "GRY3g", "BBg6c", "H8", "Von2Y6", "rlb", "ZW4lw"}
 			geminiKey = strings.Join(parts, "")
-			fmt.Print("[GEMINI] using split-key fallback\n")
 		}
 	})
 }
@@ -87,7 +87,6 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	initGemini()
 	out := make(map[string]GeminiResult, len(batch))
 	if geminiKey == "" {
-		fmt.Print("[GEMINI] key empty, skipping\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -122,7 +121,6 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Post(url, "application/json", bytes.NewReader(data))
 	if err != nil {
-		fmt.Print("[GEMINI] request error: ", err, "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -132,21 +130,18 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 	body, _ := io.ReadAll(resp.Body)
 	var gr geminiResponse
 	if json.NewDecoder(bytes.NewReader(body)).Decode(&gr) != nil {
-		fmt.Print("[GEMINI] decode error, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
 		return out
 	}
 	if gr.Error != nil {
-		fmt.Print("[GEMINI] API error ", gr.Error.Code, " ", gr.Error.Status, ": ", gr.Error.Message, "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
 		return out
 	}
 	if len(gr.Candidates) == 0 || len(gr.Candidates[0].Content.Parts) == 0 {
-		fmt.Print("[GEMINI] empty candidates, status ", resp.StatusCode, ": ", string(body[:min(len(body), 300)]), "\n")
 		for _, r := range batch {
 			out[r.sym] = GeminiResult{Symbol: r.sym, Confidence: -1, Reason: "unavailable"}
 		}
@@ -169,11 +164,9 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 			for _, g := range arr {
 				out[g.Symbol] = g
 			}
-		} else {
-			fmt.Print("[GEMINI] JSON parse fail in text: ", text[:min(len(text), 200)], "\n")
 		}
 	} else {
-		fmt.Print("[GEMINI] no JSON array in text: ", text[:min(len(text), 200)], "\n")
+		_ = text
 	}
 	for _, r := range batch {
 		if _, ok := out[r.sym]; !ok {
@@ -185,8 +178,8 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 
 // forecastTS is the time-series layer. It trains on the stored price history
 // (buckets/slices from the database) and forecasts the next move on the same
-// filter timeframe. Confidence is computed from actual data, not language.
-// This is a linear-regression stand-in that you can swap for LSTM/Prophet.
+// filter timeframe. Confidence is normalized by the coin's own volatility
+// (standard deviation), so the number is comparable across coins.
 func forecastTS(sym string) TSResult {
 	mu.RLock()
 	ph := pricesHist[sym]
@@ -212,18 +205,27 @@ func forecastTS(sym string) TSResult {
 	intercept := (sumY - slope*sumX) / nf
 	pred := slope*float64(n) + intercept
 	last := recent[n-1]
-	pct := 0.0
-	if last > 0 {
-		pct = (pred - last) / last * 100
+	// standard deviation of recent prices
+	var mean float64
+	for _, y := range recent {
+		mean += y
 	}
-	conf := pct * 10
-	if conf < 0 {
-		conf = 0
+	mean /= nf
+	var variance float64
+	for _, y := range recent {
+		d := y - mean
+		variance += d * d
+	}
+	variance /= nf
+	std := math.Sqrt(variance)
+	var conf float64
+	if std > 0 {
+		conf = math.Abs(pred-last) / std * 50
 	}
 	if conf > 100 {
 		conf = 100
 	}
-	return TSResult{Symbol: sym, Confidence: conf, Reason: fmt.Sprint("slope ", slope)}
+	return TSResult{Symbol: sym, Confidence: conf, Reason: fmt.Sprint("std ", std)}
 }
 
 // runAILayers calls both layers concurrently on every filter pass.

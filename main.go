@@ -32,6 +32,8 @@ type Settings struct {
 	RSIMax             float64            `json:"rsi_max"`
 	SoundAlert         bool               `json:"sound_alert"`
 	MoneyInThreshold   float64            `json:"money_in_threshold"`
+	MACDFast           int                `json:"macd_fast"`
+	MACDSlow           int                `json:"macd_slow"`
 }
 
 var defaults = Settings{
@@ -51,6 +53,8 @@ var defaults = Settings{
 	RSIMax:           75,
 	SoundAlert:       true,
 	MoneyInThreshold: 50000,
+	MACDFast:         5,
+	MACDSlow:         13,
 }
 
 type exchange struct {
@@ -83,10 +87,13 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	mu          sync.RWMutex
+	mu          sync.RWMutex 
 
 	store *storage.Store
 	cfg   Settings
+
+	watchMu sync.RWMutex
+	watches = map[string]float64{} // symbol -> target price
 )
 
 type miniTicker struct {
@@ -124,6 +131,12 @@ func loadSettings() {
 		if cfg.Min24hVolume == 0 {
 			cfg.Min24hVolume = 1_000_000
 		}
+		if cfg.MACDFast == 0 {
+			cfg.MACDFast = defaults.MACDFast
+		}
+		if cfg.MACDSlow == 0 {
+			cfg.MACDSlow = defaults.MACDSlow
+		}
 	} else {
 		f, _ := os.Create("settings.json")
 		enc := json.NewEncoder(f)
@@ -131,6 +144,21 @@ func loadSettings() {
 		enc.Encode(defaults)
 		f.Close()
 	}
+	windowSec = tfMap[cfg.Timeframe]
+	if windowSec == 0 {
+		windowSec = 180
+	}
+}
+
+func saveSettings() {
+	f, err := os.Create("settings.json")
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	enc.Encode(cfg)
 	windowSec = tfMap[cfg.Timeframe]
 	if windowSec == 0 {
 		windowSec = 180
@@ -184,12 +212,12 @@ func handle(d miniTicker) {
 	ph = append(ph, price)
 	trim(&ph, 200)
 	pricesHist[sym] = ph
-	emaFast[sym] = ema(emaFast[sym], price, 9)
-	emaSlow[sym] = ema(emaSlow[sym], price, 21)
+	emaFast[sym] = ema(emaFast[sym], price, cfg.MACDFast)
+	emaSlow[sym] = ema(emaSlow[sym], price, cfg.MACDSlow)
 	if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 		mh := macdHist[sym]
 		mh = append(mh, emaFast[sym]-emaSlow[sym])
-		trim(&mh, 9)
+		trim(&mh, cfg.MACDSlow+5)
 		macdHist[sym] = mh
 	}
 	if len(b) >= 2 && b[len(b)-2][0] != float64(bk) {
@@ -213,6 +241,15 @@ func handle(d miniTicker) {
 				store.Buckets.Add(sym, price, qv, time.Now())
 			}
 		}
+	}
+	watchMu.RLock()
+	target, watching := watches[sym]
+	watchMu.RUnlock()
+	if watching && price >= target {
+		fmt.Print("WATCH HIT: ", sym, " price ", price, " >= ", target, "\n")
+		watchMu.Lock()
+		delete(watches, sym)
+		watchMu.Unlock()
 	}
 }
 
@@ -286,14 +323,19 @@ func rvol(sym string) float64 {
 
 func macdSignal(sym string) (float64, float64) {
 	h := macdHist[sym]
-	if len(h) < 9 {
+	if len(h) < cfg.MACDSlow {
 		return 0, 0
 	}
+	last := h[len(h)-1]
 	var sum float64
-	for i := len(h) - 9; i < len(h); i++ {
+	start := len(h) - cfg.MACDSlow
+	if start < 0 {
+		start = 0
+	}
+	for i := start; i < len(h); i++ {
 		sum += h[i]
 	}
-	return h[len(h)-1], sum / 9
+	return last, sum / float64(len(h)-start)
 }
 
 type result struct {
@@ -316,7 +358,6 @@ func analyze() {
 		if len(b) >= 2 {
 			filled++
 		}
-		// cheap filters before any indicator math
 		if len(b) < 2 {
 			continue
 		}
@@ -360,12 +401,12 @@ func analyze() {
 		var moneyIn string
 		if jump >= cfg.MoneyInThreshold {
 			if jump < 1000000 {
-				moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
+				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e3)), "K")
 			} else {
-				moneyIn = fmt.Sprint("Money In: ", jump/1e6, "M")
+				moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e6)), "M")
 			}
 		} else if jump > 0 {
-			moneyIn = fmt.Sprint("Money In: ", jump/1e3, "K")
+			moneyIn = fmt.Sprint("Money In: ", fmt.Sprint(round4(jump/1e3)), "K")
 		} else {
 			moneyIn = "Quiet"
 		}
@@ -380,7 +421,6 @@ func analyze() {
 		return
 	}
 
-	// snapshot bucket counts so the goroutine never touches locked maps
 	type snap struct {
 		sym, moneyIn string
 		ups          int
@@ -399,7 +439,6 @@ func analyze() {
 	tf := cfg.Timeframe
 	mu.RUnlock()
 
-	// AI layers + printing off the hot path, never holding the lock
 	go func(b []snap, timeframe string) {
 		aiBatch := make([]result, len(b))
 		for i, s := range b {
@@ -415,7 +454,7 @@ func analyze() {
 			g := geminiOut[s.sym]
 			gStr := "unavailable"
 			if g.Confidence >= 0 {
-				gStr = fmt.Sprint(g.Confidence)
+				gStr = fmt.Sprint(round1(g.Confidence))
 				if g.Unreliable {
 					gStr += " (unreliable)"
 				}
@@ -423,17 +462,25 @@ func analyze() {
 			t := tsOut[s.sym]
 			tStr := "unavailable"
 			if t.Confidence >= 0 {
-				tStr = fmt.Sprint(t.Confidence)
+				tStr = fmt.Sprint(round1(t.Confidence))
 			}
 			fmt.Print(s.sym, " | ", s.p, " | Ups ", s.ups, "/", s.nbuckets,
-				" | RSI ", s.r, " | RVOL ", s.rv, "x | MACD ", tag,
-				" | Vol ", s.vol/1e6, "M | ", s.moneyIn,
+				" | RSI ", round1(s.r), " | RVOL ", round1(s.rv), "x | MACD ", tag,
+				" | Vol ", fmt.Sprint(round4(s.vol/1e6)), "M | ", s.moneyIn,
 				" | Gemini ", gStr, " | TS ", tStr, "\n")
 		}
 		if cfg.SoundAlert {
 			fmt.Print("\a")
 		}
 	}(batch, tf)
+}
+
+func round1(v float64) float64 {
+	return float64(int(v*10+0.5)) / 10
+}
+
+func round4(v float64) float64 {
+	return float64(int(v*10000+0.5)) / 10000
 }
 
 func activeRVOL() float64 {
@@ -488,7 +535,7 @@ func printSessionRanking() {
 	sort.Slice(list, func(i, j int) bool { return list[i].vol > list[j].vol })
 	fmt.Print("\n=== Session Ranking ===\n")
 	for i, s := range list {
-		fmt.Print(i+1, ". ", s.name, " | Vol ", s.vol/1e6, "M\n")
+		fmt.Print(i+1, ". ", s.name, " | Vol ", round4(s.vol/1e6), "M\n")
 	}
 }
 
@@ -533,8 +580,8 @@ func loadHistory() {
 			vol, _ := parseFloat(fmt.Sprint(c[5]))
 			pricesHist[sym] = append(pricesHist[sym], closePrice)
 			volHist[sym] = append(volHist[sym], vol)
-			emaFast[sym] = ema(emaFast[sym], closePrice, 9)
-			emaSlow[sym] = ema(emaSlow[sym], closePrice, 21)
+			emaFast[sym] = ema(emaFast[sym], closePrice, cfg.MACDFast)
+			emaSlow[sym] = ema(emaSlow[sym], closePrice, cfg.MACDSlow)
 			if emaFast[sym] != 0 && emaSlow[sym] != 0 {
 				macdHist[sym] = append(macdHist[sym], emaFast[sym]-emaSlow[sym])
 			}
@@ -546,6 +593,112 @@ func loadHistory() {
 		}
 	}
 	fmt.Print("History loaded for ", loaded, " symbols\n")
+}
+
+func testBinance() bool {
+	u, _ := url.Parse(exchanges[0].url)
+	c, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+func handleSettings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		mu.RLock()
+		defer mu.RUnlock()
+		json.NewEncoder(w).Encode(cfg)
+	case http.MethodPost:
+		var s Settings
+		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		mu.Lock()
+		if s.VolumeMin > 0 {
+			cfg.VolumeMin = s.VolumeMin
+		}
+		cfg.VolumeFilterEnabled = s.VolumeFilterEnabled
+		if s.Min24hVolume > 0 {
+			cfg.Min24hVolume = s.Min24hVolume
+		}
+		cfg.RSIFilterEnabled = s.RSIFilterEnabled
+		if s.RSIMin > 0 {
+			cfg.RSIMin = s.RSIMin
+		}
+		if s.RSIMax > 0 {
+			cfg.RSIMax = s.RSIMax
+		}
+		cfg.RVOLFilterEnabled = s.RVOLFilterEnabled
+		if s.RVOLMultiplier > 0 {
+			cfg.RVOLMultiplier = s.RVOLMultiplier
+		}
+		if s.RVOLByTimeframe != nil {
+			for k, v := range s.RVOLByTimeframe {
+				cfg.RVOLByTimeframe[k] = v
+			}
+		}
+		if s.Timeframe != "" {
+			cfg.Timeframe = s.Timeframe
+		}
+		if s.MinUpBuckets > 0 {
+			cfg.MinUpBuckets = s.MinUpBuckets
+		}
+		cfg.SoundAlert = s.SoundAlert
+		if s.MoneyInThreshold > 0 {
+			cfg.MoneyInThreshold = s.MoneyInThreshold
+		}
+		if s.MACDFast > 0 {
+			cfg.MACDFast = s.MACDFast
+		}
+		if s.MACDSlow > 0 {
+			cfg.MACDSlow = s.MACDSlow
+		}
+		saveSettings()
+		mu.Unlock()
+		json.NewEncoder(w).Encode(cfg)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
+func handleWatch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var req struct {
+		Symbol string  `json:"symbol"`
+		Price  float64 `json:"price"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	if req.Symbol == "" || req.Price <= 0 {
+		http.Error(w, "symbol and price required", 400)
+		return
+	}
+	watchMu.Lock()
+	watches[strings.ToUpper(req.Symbol)] = req.Price
+	watchMu.Unlock()
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "symbol": req.Symbol, "price": req.Price})
+}
+
+func startHTTP() {
+	http.HandleFunc("/settings", handleSettings)
+	http.HandleFunc("/watch", handleWatch)
+	go func() {
+		fmt.Print("HTTP API listening on :8080\n")
+		if err := http.ListenAndServe(":8080", nil); err != nil {
+			fmt.Print("HTTP server error: ", err, "\n")
+		}
+	}()
 }
 
 func subscribe(conn *websocket.Conn, ex exchange) {
@@ -630,9 +783,6 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 			return err
 		}
 		conn.SetReadDeadline(time.Now().Add(65 * time.Second))
-		if string(msg) == "pong" {
-			continue
-		}
 		var data interface{} 
 		if json.NewDecoder(bytes.NewReader(msg)).Decode(&data) != nil {
 			continue
@@ -640,7 +790,8 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 		switch v := data.(type) {
 		case map[string]interface{}:
 			if ex.kind == "okx" {
-				if d, ok := v["data"].([]interface{}); ok {
+				d, ok := v["data"].([]interface{})
+				if ok {
 					for _, item := range d {
 						b, _ := json.Marshal(item)
 						var t okxTicker
@@ -650,8 +801,9 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 					}
 				}
 			} else if ex.kind == "bybit" {
-				if d, ok := v["data"].(map[string]interface{}); ok {
-					b, _ := json.Marshal(d)
+				m, ok := v["data"].(map[string]interface{})
+				if ok {
+					b, _ := json.Marshal(m)
 					var t bybitTicker
 					if json.NewDecoder(bytes.NewReader(b)).Decode(&t) == nil && t.Symbol != "" {
 						handleBybit(t)
@@ -679,18 +831,9 @@ func runConn(ex exchange, stop <-chan struct{}) error {
 	return nil
 }
 
-func testBinance() bool {
-	u, _ := url.Parse(exchanges[0].url)
-	c, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
-	if err != nil {
-		return false
-	}
-	c.Close()
-	return true
-}
-
 func main() {
 	loadSettings()
+	startHTTP()
 
 	var err error
 	store, err = storage.New("/data")
