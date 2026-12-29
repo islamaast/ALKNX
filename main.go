@@ -92,7 +92,7 @@ var (
 	store *storage.Store
 	cfg   Settings
 
-	watchMu sync.RWMutext
+	watchMu sync.RWMutex
 	watches = map[string]float64{} // symbol -> target price
 )
 
