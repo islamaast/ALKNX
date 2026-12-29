@@ -87,12 +87,12 @@ var (
 	macdHist    = map[string][]float64{} 
 	volHist     = map[string][]float64{} 
 	sessionVol  = map[string]map[string]float64{} 
-	mu          sync.RWMutation
+	mu          sync.RWMutex 
 
 	store *storage.Store
 	cfg   Settings
 
-	watchMu sync.RWMutation
+	watchMu sync.RWMutex
 	watches = map[string]float64{} // symbol -> target price
 )
 
