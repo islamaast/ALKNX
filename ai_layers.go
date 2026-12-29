@@ -153,6 +153,14 @@ func callGemini(batch []result, timeframe string) map[string]GeminiResult {
 		return out
 	}
 	text := gr.Candidates[0].Content.Parts[0].Text
+	text = strings.TrimSpace(text)
+	// Strip markdown code fences if Gemini wraps the JSON
+	if strings.HasPrefix(text, "```") {
+		lines := strings.Split(text, "\n")
+		if len(lines) > 2 {
+			text = strings.Join(lines[1:len(lines)-1], "\n")
+		}
+	}
 	start := strings.Index(text, "[")
 	end := strings.LastIndex(text, "]")
 	if start >= 0 && end > start {
