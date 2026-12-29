@@ -301,7 +301,6 @@ type result struct {
 
 func analyze() {
 	mu.RLock()
-	defer mu.RUnlock()
 	var res []result
 	tracked := 0
 	filled := 0
@@ -314,15 +313,11 @@ func analyze() {
 		if len(b) >= 2 {
 			filled++
 		}
-		if cfg.VolumeFilterEnabled {
-			if len(b) < 2 {
-				continue
-			}
-			if b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
-				continue
-			}
-		}
+		// cheap filters before any indicator math
 		if len(b) < 2 {
+			continue
+		}
+		if cfg.VolumeFilterEnabled && b[len(b)-1][3]-b[len(b)-2][3] < cfg.VolumeMin {
 			continue
 		}
 		ups := 0
@@ -374,25 +369,47 @@ func analyze() {
 		res = append(res, result{sym, moneyIn, ups, r, rv, ef, es, vol, tickers[sym]})
 	}
 	sort.Slice(res, func(i, j int) bool { return res[i].ups > res[j].ups })
+
 	fmt.Print("[DATA] tracking ", tracked, " symbols | buckets filled: ", filled, "\n")
-	if len(res) > 0 {
-		// Cap at 10 coins for the AI layers per PROMPT.md
-		n := 10
-		if len(res) < n {
-			n = len(res)
+
+	if len(res) == 0 {
+		mu.RUnlock()
+		return
+	}
+
+	// snapshot bucket counts so the goroutine never touches locked maps
+	type snap struct {
+		sym, moneyIn string
+		ups          int
+		r, rv, ef, es, vol, p float64
+		nbuckets     int
+	}
+	n := 10
+	if len(res) < n {
+		n = len(res)
+	}
+	batch := make([]snap, 0, n)
+	for i := 0; i < n; i++ {
+		rr := res[i]
+		batch = append(batch, snap{rr.sym, rr.moneyIn, rr.ups, rr.r, rr.rv, rr.ef, rr.es, rr.vol, rr.p, len(buckets[rr.sym])})
+	}
+	tf := cfg.Timeframe
+	mu.RUnlock()
+
+	// AI layers + printing off the hot path, never holding the lock
+	go func(b []snap, timeframe string) {
+		aiBatch := make([]result, len(b))
+		for i, s := range b {
+			aiBatch[i] = result{s.sym, s.moneyIn, s.ups, s.r, s.rv, s.ef, s.es, s.vol, s.p}
 		}
-		batch := res[:n]
-
-		// Call both AI layers concurrently — failures never crash the scanner
-		geminiOut, tsOut := runAILayers(batch, cfg.Timeframe)
-
+		geminiOut, tsOut := runAILayers(aiBatch, timeframe)
 		fmt.Print("\n=== Opportunities ===\n")
-		for i, r := range batch {
+		for _, s := range b {
 			tag := "Watch"
-			if r.ef > r.es {
+			if s.ef > s.es {
 				tag = "Bullish"
 			}
-			g := geminiOut[r.sym]
+			g := geminiOut[s.sym]
 			gStr := "unavailable"
 			if g.Confidence >= 0 {
 				gStr = fmt.Sprint(g.Confidence)
@@ -400,21 +417,20 @@ func analyze() {
 					gStr += " (unreliable)"
 				}
 			}
-			t := tsOut[r.sym]
+			t := tsOut[s.sym]
 			tStr := "unavailable"
 			if t.Confidence >= 0 {
 				tStr = fmt.Sprint(t.Confidence)
 			}
-			fmt.Print(r.sym, " | ", r.p, " | Ups ", r.ups, "/", len(buckets[r.sym]),
-				" | RSI ", r.r, " | RVOL ", r.rv, "x | MACD ", tag,
-				" | Vol ", r.vol/1e6, "M | ", r.moneyIn,
+			fmt.Print(s.sym, " | ", s.p, " | Ups ", s.ups, "/", s.nbuckets,
+				" | RSI ", s.r, " | RVOL ", s.rv, "x | MACD ", tag,
+				" | Vol ", s.vol/1e6, "M | ", s.moneyIn,
 				" | Gemini ", gStr, " | TS ", tStr, "\n")
-			_ = i
 		}
 		if cfg.SoundAlert {
 			fmt.Print("\a")
 		}
-	}
+	}(batch, tf)
 }
 
 func activeRVOL() float64 {
