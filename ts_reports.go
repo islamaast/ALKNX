@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -116,35 +118,13 @@ func loadDailyReports(sym string, keepDays int) []DailyReport {
 			continue
 		}
 		var r DailyReport
-		if json.NewDecoder(bytesFrom(data)).Decode(&r) == nil {
+		if json.NewDecoder(bytes.NewReader(data)).Decode(&r) == nil {
 			out = append(out, r)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Date < out[j].Date })
 	return out
 }
-
-func bytesFrom(b []byte) *bytesReader {
-	return &bytesReader{b: b}
-}
-
-type bytesReader struct {
-	b []byte
-	i int
-}
-
-func (r *bytesReader) Read(p []byte) (int, error) {
-	if r.i >= len(r.b) {
-		return 0, ioEOF
-	}
-	n := copy(p, r.b[r.i:])
-	r.i += n
-	return n, nil
-}
-
-var ioEOF = &EOFError{} 
-type EOFError struct{} 
-func (e *EOFError) Error() string { return "EOF" }
 
 // buildPeriodReport aggregates daily reports into a period summary and forecast.
 func buildPeriodReport(sym string, period string, days int) PeriodReport {
