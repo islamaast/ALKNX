@@ -880,4 +880,7 @@ func main() {
 			time.Sleep(3 * time.Second)
 		}
 	}
+	initReports("ts_output")
+go runReportsLoop()
+	
 }
