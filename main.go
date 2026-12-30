@@ -846,6 +846,10 @@ func main() {
 
 	go loadHistory()
 
+	initReports("ts_output")
+	go runReportsLoop()
+	go runTSBackground()
+
 	for {
 		idx := 0
 		for {
@@ -880,7 +884,4 @@ func main() {
 			time.Sleep(3 * time.Second)
 		}
 	}
-	initReports("ts_output")
-go runReportsLoop()
-	
 }
