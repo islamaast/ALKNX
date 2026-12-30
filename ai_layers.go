@@ -59,7 +59,7 @@ type geminiResponse struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 		Status  string `json:"status"`
-	} `json:"error"`
+	}
 }
 
 var (
@@ -68,7 +68,7 @@ var (
 
 	// tsCache holds the latest TS snapshot per symbol, updated in background.
 	tsCache   = map[string]tsSnapshot{} 
-	tsCacheMu sync.RWMutex
+	tsCacheMu sync.RWmutex
 )
 
 func initGemini() {
@@ -213,19 +213,28 @@ func forecastTS(sym string) TSResult {
 	}
 }
 
-// runTSBackground processes ALL tracked symbols on a rolling schedule.
+// runTSBackground processes ALL tracked symbols on a rolling schedule BEFORE filters.
 // It never blocks the main filter loop; results land in tsCache.
+// This is the maestro: it analyzes every coin that enters, not just filtered ones.
 func runTSBackground() {
 	for {
 		time.Sleep(30 * time.Second)
-		symbols := rankSymbolsByVolume()
-		for _, sym := range symbols {
+		// Get ALL symbols from volumes map (before any filter)
+		mu.RLock()
+		allSyms := make([]string, 0, len(volumes))
+		for sym := range volumes {
+			allSyms = append(allSyms, sym)
+		}
+		mu.RUnlock()
+
+		for _, sym := range allSyms {
 			mu.RLock()
 			b := buckets[sym]
 			mu.RUnlock()
 			if len(b) < 10 {
 				continue
 			}
+			// TS engine runs on every coin before filters decide anything
 			snap := forecastTSFull(sym, b)
 			tsCacheMu.Lock()
 			tsCache[sym] = snap
@@ -236,7 +245,7 @@ func runTSBackground() {
 	}
 }
 
-// runAILayers calls Gemini on filtered coins and returns cached TS results.
+// runAILayers: TS layer covers ALL symbols (pre-filter), Gemini only gets filtered batch.
 func runAILayers(batch []result, timeframe string) (map[string]GeminiResult, map[string]TSResult) {
 	tsOut := make(map[string]TSResult, len(batch))
 	for _, r := range batch {
