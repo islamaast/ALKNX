@@ -243,7 +243,7 @@ func printBacktestReport(results []btResult) {
 	fmt.Print(fmt.Sprint("Total predictions evaluated: ", len(results), "\n"))
 
 	type shKey struct{ slot, hz string }
-	acc := map[shKey]*slotStats
+acc := map[shKey]*slotStats{}
 	for _, r := range results {
 		k := shKey{r.Prediction.Slot, r.Prediction.Horizon}
 		if acc[k] == nil {
