@@ -188,9 +188,6 @@ if result.Error != "" || result.Direction == "no data" {
 }
 return &result
 }
-return &result
-		return h
-	}
 
 	// Go fallback: Holt-Winters
 	closes := make([]float64, len(b))
