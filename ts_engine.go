@@ -132,7 +132,7 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 
 	in := prophetInput{Symbol: sym, HorizonBars: horizonBars}
 	for _, b := range buckets {
-		in.Timestamps = append(in.Timestamps, b[0])
+		in.Timestamps = append(in.Timestamps, int64(b[0]))
 		in.Closes = append(in.Closes, (b[1]+b[2])/2)
 	}
 
@@ -145,7 +145,7 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 	cmd.Stdin = bytes.NewReader(payload)
 
 	var stdout bytes.Buffer
-	cmd.stdout = &stdout
+cmd.StdOut = &stdout
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Run() }()
