@@ -12,23 +12,21 @@ import (
 	"time"
 )
 
-// ─────────────────────────────────────────────
-// TS Engine — المايسترو
-// يشتغل قبل الفلاتر على كل السيمبلز،
-// بيتغذى من طبقة البوكيتس على الديسك (٩٠ يوم)،
-// وبيطلع: سكور، توقع بأربع آفاق، رانك يومي وأسبوعي،
-// وتقرير على عملة بعينها — عربي وإنجليزي.
-// ─────────────────────────────────────────────
+// TS Engine — the maestro
+// Runs before filters on all symbols,
+// fed from the buckets layer on disk (90 days),
+// outputs: score, forecast across four horizons, daily and weekly rank,
+// and a report on a specific coin — Arabic and English.
 
-// EngineConfig — الإعدادات القابلة للتعديل
+// EngineConfig — adjustable settings
 type EngineConfig struct {
-	MinCandles     int     // أقل عدد شمعات للحساب (١٠)
-	WindowCandles  int     // النافذة القصوى (١٠٠)
-	DiskKeepDays   int     // أيام الهيستوري على الديسك (٩٠)
-	RankDaily      int     // عدد عملات الرانك اليومي (قابل للتعديل)
-	RankWeekly     int     // عدد عملات الرانك الأسبوعي
-	ScoreThreshold float64 // حد أدنى للسكور عشان تدخل الرانك
-	OutDir         string  // مجلد الإخراج
+	MinCandles     int     // minimum candles for calculation (10)
+	WindowCandles  int     // max window (100)
+	DiskKeepDays   int     // days of history on disk (90)
+	RankDaily      int     // number of daily rank coins (adjustable)
+	RankWeekly     int     // number of weekly rank coins
+	ScoreThreshold float64 // minimum score to enter rank
+	OutDir         string  // output folder
 }
 
 func defaultEngineConfig() EngineConfig {
@@ -41,22 +39,22 @@ func defaultEngineConfig() EngineConfig {
 
 var engineCfg = defaultEngineConfig()
 
-// ─── أنواع المخرجات ───────────────────────────
+// Output types
 
-// HorizonForecast توقع لأفق زمني واحد
+// HorizonForecast — forecast for one time horizon
 type HorizonForecast struct {
 	Horizon      string  `json:"horizon"`       // tomorrow / week / month / 3month
 	Direction    string  `json:"direction"`     // up / down / flat
-	ExpectedPct  float64 `json:"expected_pct"`  // النسبة المتوقعة من السعر الحالي
-	MaxRisePct   float64 `json:"max_rise_pct"`  // أقصى ارتفاع متوقع
-	MaxDropPct   float64 `json:"max_drop_pct"`  // أقصى نزول من القمة
-	Confidence   float64 `json:"confidence"`    // من صفر لمية
-	Support      float64 `json:"support"`       // أقرب دعم
-	Resistance   float64 `json:"resistance"`    // أقرب مقاومة
-	SimilarDates []string `json:"similar_dates"` // أقرب حالتين تاريخيتين
+	ExpectedPct  float64 `json:"expected_pct"`  // expected % from current price
+	MaxRisePct   float64 `json:"max_rise_pct"`  // max expected rise
+	MaxDropPct   float64 `json:"max_drop_pct"`  // max drop from peak
+	Confidence   float64 `json:"confidence"`    // 0 to 100
+	Support      float64 `json:"support"`       // nearest support
+	Resistance   float64 `json:"resistance"`    // nearest resistance
+	SimilarDates []string `json:"similar_dates"` // two closest historical states
 }
 
-// SymbolEngineReport التقرير الكامل لعملة واحدة
+// SymbolEngineReport — full report for one coin
 type SymbolEngineReport struct {
 	Symbol       string                     `json:"symbol"`
 	Score        float64                    `json:"score"`
@@ -72,7 +70,7 @@ type SymbolEngineReport struct {
 	TextEN       string                     `json:"text_en"`
 }
 
-// RankRow صف واحد في جدول الرانك
+// RankRow — one row in the rank table
 type RankRow struct {
 	Rank       int     `json:"rank"`
 	Symbol     string  `json:"symbol"`
@@ -90,7 +88,7 @@ type RankRow struct {
 	Horizon    string  `json:"horizon"`
 }
 
-// RankTable الجدول الكامل
+// RankTable — full table
 type RankTable struct {
 	Kind      string    `json:"kind"` // daily / weekly
 	Date      string    `json:"date"`
@@ -99,14 +97,14 @@ type RankTable struct {
 	TextEN    string    `json:"text_en"`
 }
 
-// ─── معادلات التنبؤ ─────────────────────────
+// Prediction equations
 
-// rollingZScore — انحراف آخر سعر عن متوسط النافذة
+// rollingZScore — deviation of last price from window mean
 func rollingZScore(prices []float64) float64 {
 	return zscore(prices)
 }
 
-// robustZScore — انحراف بالميديان والانحراف المطلق، مقاوم للشواذ
+// robustZScore — deviation using median and MAD, outlier-resistant
 func robustZScore(prices []float64) float64 {
 	if len(prices) < 2 {
 		return 0
@@ -126,7 +124,7 @@ func robustZScore(prices []float64) float64 {
 	return 0.6745 * (prices[len(prices)-1] - median) / mad
 }
 
-// parkinsonVol — تقدير التذبذب من الهااي/الل
+// parkinsonVol — volatility estimate from high/low
 func parkinsonVol(buckets [][4]float64, n int) float64 {
 	if len(buckets) < 2 {
 		return 0
@@ -145,7 +143,7 @@ func parkinsonVol(buckets [][4]float64, n int) float64 {
 	return math.Sqrt(sum / (4 * math.Log(2) * float64(n)))
 }
 
-// garmanKlassVol — نفس الفكرة بيزوّد الأوبن والكوز
+// garmanKlassVol — same idea plus open and close
 func garmanKlassVol(buckets [][4]float64, n int) float64 {
 	if len(buckets) < 2 {
 		return 0
@@ -160,7 +158,6 @@ func garmanKlassVol(buckets [][4]float64, n int) float64 {
 		if b[1] <= 0 || b[2] <= 0 {
 			continue
 		}
-		// نقدر الأوبن كنقطة وسط اللو والهاي للباكت
 		open := (b[1] + b[2]) / 2
 		close := open
 		u := math.Log(b[2] / open)
@@ -171,7 +168,7 @@ func garmanKlassVol(buckets [][4]float64, n int) float64 {
 	return math.Sqrt(math.Abs(sum) / float64(n))
 }
 
-// realizedVol — مجموع مربعات العوائد
+// realizedVol — sum of squared returns
 func realizedVol(prices []float64) float64 {
 	if len(prices) < 2 {
 		return 0
@@ -186,12 +183,12 @@ func realizedVol(prices []float64) float64 {
 	return math.Sqrt(sum)
 }
 
-// trendiness — قوة الاتجاه مقابل الضوضاء (ADX مبسّط)
+// trendiness — trend strength vs noise (simplified ADX)
 func trendiness(buckets [][4]float64, n int) float64 {
 	return adx(buckets, n)
 }
 
-// jumpRatio — نسبة الحركة القفزية من التذبذب الكلي
+// jumpRatio — jump movement ratio of total volatility
 func jumpRatio(prices []float64) float64 {
 	if len(prices) < 10 {
 		return 0
@@ -224,7 +221,7 @@ func bipowerVar(prices []float64) float64 {
 	return (math.Pi / 2) * (sum / float64(count))
 }
 
-// orderImbalance — ضغط الشراء والبيع من الهااي/الل والفوليوم
+// orderImbalance — buy/sell pressure from high/low and volume
 func orderImbalance(buckets [][4]float64, n int) float64 {
 	if len(buckets) < 2 {
 		return 0
@@ -238,7 +235,6 @@ func orderImbalance(buckets [][4]float64, n int) float64 {
 		if i == 0 {
 			continue
 		}
-		// لو الإغلاق فوق نص المدى → شراء، تحت → بيع
 		mid := (buckets[i][1] + buckets[i][2]) / 2
 		prevMid := (buckets[i-1][1] + buckets[i-1][2]) / 2
 		if mid > prevMid {
@@ -254,12 +250,11 @@ func orderImbalance(buckets [][4]float64, n int) float64 {
 	return (buy - sell) / total
 }
 
-// rvolSpot — الفوليوم الحالي على متوسط آخر ٢٠ يوم
+// rvolSpot — current volume over 20-day average
 func rvolSpot(buckets [][4]float64, days int) float64 {
 	if len(buckets) < 2 {
 		return 0
 	}
-	// كل يوم ≈ 5760 باكت (١٥ ثانية)
 	bucketsPerDay := 5760
 	window := days * bucketsPerDay
 	if window > len(buckets) {
@@ -271,7 +266,6 @@ func rvolSpot(buckets [][4]float64, days int) float64 {
 		total += buckets[i][3]
 	}
 	avgPerBucket := total / float64(window)
-	// آخر باكت
 	last := buckets[len(buckets)-1][3]
 	if avgPerBucket == 0 {
 		return 0
@@ -279,12 +273,12 @@ func rvolSpot(buckets [][4]float64, days int) float64 {
 	return last / avgPerBucket
 }
 
-// spotCVD — مجموع التاكر (تقريبي من حركة السعر والفوليوم)
+// spotCVD — taker sum (approx from price movement and volume)
 func spotCVD(buckets [][4]float64, n int) float64 {
-	return orderImbalance(buckets, n) // proxy: نفس منطق الـ OI من الفوليوم
+	return orderImbalance(buckets, n)
 }
 
-// pumpScore — احتمال البامب من SD-FMM المبسّط: RVOL + Z-score + CVD
+// pumpScore — pump probability from simplified SD-FMM: RVOL + Z-score + CVD
 func pumpScore(rvol, z, cvd float64) float64 {
 	score := 0.0
 	if rvol > 3 {
@@ -306,12 +300,11 @@ func pumpScore(rvol, z, cvd float64) float64 {
 	return score
 }
 
-// supportResistance — أقرب دعم ومقاومة من الهيستوري
+// supportResistance — nearest support and resistance from history
 func supportResistance(buckets [][4]float64, last float64) (support, resistance float64) {
 	if len(buckets) == 0 {
 		return 0, 0
 	}
-	// أدنى لو في آخر ٣٠٪ من البيانات = دعم، أعلى هاي = مقاومة
 	n := len(buckets) * 3 / 10
 	if n < 10 {
 		n = 10
@@ -334,7 +327,7 @@ func supportResistance(buckets [][4]float64, last float64) (support, resistance 
 	return support, resistance
 }
 
-// similarStates — أقرب حالتين تاريخيتين من التقارير اليومية
+// similarStates — two closest historical states from daily reports
 func similarStates(sym string, curZ, curATR float64) []string {
 	reps := loadDailyReports(sym, engineCfg.DiskKeepDays)
 	if len(reps) < 5 {
@@ -346,7 +339,6 @@ func similarStates(sym string, curZ, curATR float64) []string {
 	}
 	var cands []cand
 	for _, r := range reps {
-		// تقريب: نقارن بالسكور والاتجاه
 		d := math.Abs(r.Score-curZ*10) + math.Abs(r.ATR-curATR)*100
 		cands = append(cands, cand{r.Date, d})
 	}
@@ -358,7 +350,7 @@ func similarStates(sym string, curZ, curATR float64) []string {
 	return out
 }
 
-// ─── بناء التقرير لعملة واحدة ─────────────────
+// Build report for one coin
 
 func buildSymbolReport(sym string) SymbolEngineReport {
 	mu.RLock()
@@ -372,7 +364,6 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 		return rep
 	}
 
-	// الشمع من البوكيتس
 	closes := make([]float64, len(b))
 	for i, x := range b {
 		closes[i] = (x[1] + x[2]) / 2
@@ -384,15 +375,13 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 	recent := closes[len(closes)-n:]
 	last := recent[len(recent)-1]
 
-	// المعادلات الأساسية
 	rz := rollingZScore(recent)
 	rbz := robustZScore(recent)
 	atrV := atr(b, 14)
-	pv := parkinsonVol(b, 20)
-	gkv := garmanKlassVol(b, 20)
-	rv := realizedVol(recent)
+	_ = parkinsonVol(b, 20)
+	_ = garmanKlassVol(b, 20)
 	tr := trendiness(b, 14)
-	jr := jumpRatio(recent)
+	_ = jumpRatio(recent)
 	oi := orderImbalance(b, 20)
 	hr := hurstExponent(recent)
 	rvol := rvolSpot(b, 20)
@@ -401,10 +390,7 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 	sup, res := supportResistance(b, last)
 
 	_ = rbz
-	_ = pv
-	_ = gkv
 
-	// السكور المركّب: ثقة من الانحراف + الترند + الزخم
 	score := math.Abs(rz) * 15
 	if tr > 25 {
 		score += 15
@@ -432,7 +418,6 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 	rep.SpotCVD = cvd
 	rep.PumpProb = ps
 
-	// الآفاق الأربعة
 	rep.Horizons["tomorrow"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 1)
 	rep.Horizons["week"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 7)
 	rep.Horizons["month"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 30)
@@ -445,7 +430,6 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 		rep.Horizons[k] = h
 	}
 
-	// النصوص عربي وإنجليزي
 	rep.TextAR = fmt.Sprint("العملة ", sym, " — الاتجاه: ", rep.Direction,
 		" — السكور: ", fmt.Sprint(math.Round(rep.Score)),
 		" — التوقع لبكرة: ", fmt.Sprint(math.Round(rep.Horizons["tomorrow"].ExpectedPct*100)/100), "٪",
@@ -465,7 +449,6 @@ func horizonForecast(dir string, atrV, last, std, rz, hr float64, days int) Hori
 	if last <= 0 {
 		return h
 	}
-	// المدى المتوقع = ATR × √عدد الأيام بالنسبة للسعر
 	base := atrV / last * 100 * math.Sqrt(float64(days))
 	if dir == "up" {
 		h.ExpectedPct = base * (0.5 + math.Abs(rz)*0.3)
@@ -480,7 +463,6 @@ func horizonForecast(dir string, atrV, last, std, rz, hr float64, days int) Hori
 		h.MaxRisePct = base
 		h.MaxDropPct = base
 	}
-	// الثقة: أعلى لو الhurst يدل على استمرارية
 	h.Confidence = math.Min(100, math.Abs(rz)*20+hr*30)
 	return h
 }
@@ -502,7 +484,7 @@ func stdDev(prices []float64) float64 {
 	return math.Sqrt(v / float64(len(prices)))
 }
 
-// ─── الرانك اليومي والأسبوعي ─────────────────
+// Daily and weekly rank
 
 func buildRank(kind string, limit int, horizonKey string) RankTable {
 	mu.RLock()
@@ -538,7 +520,6 @@ func buildRank(kind string, limit int, horizonKey string) RankTable {
 		})
 	}
 
-	// ترتيب باي بيريوريتي حسب |التوقع|
 	sort.Slice(rows, func(i, j int) bool {
 		return math.Abs(rows[i].ExpectedPct) > math.Abs(rows[j].ExpectedPct)
 	})
@@ -575,15 +556,15 @@ func rankTextEN(t RankTable) string {
 	return s
 }
 
-// ─── السؤال المباشر (بوكس العملة) ────────────
+// Direct question (coin box)
 
 func querySymbol(sym string, question string) SymbolEngineReport {
 	return buildSymbolReport(sym)
 }
 
-// ─── الحفظ والإخراج ─────────────────────────
+// Save and output
 
-var engineMu sync.RWMutex
+var engineMu sync.RW Mutex
 
 func saveEngineReport(rep SymbolEngineReport) {
 	engineMu.Lock()
@@ -604,14 +585,12 @@ func saveRankTable(t RankTable) {
 	data, _ := json.MarshalIndent(t, "", "  ")
 	_ = os.WriteFile(filepath.Join(engineCfg.OutDir, t.Kind+"_rank.json"), data, 0644)
 
-	// CSV
 	f, err := os.Create(filepath.Join(engineCfg.OutDir, t.Kind+"_rank.csv"))
 	if err != nil {
 		return
 	}
 	defer f.Close()
 	w := csv.NewWriter(f)
-	defer w.Flush()
 	_ = w.Write([]string{"rank", "symbol", "direction", "expected_pct", "score", "range_low", "range_high", "support", "resistance", "rvol", "cvd", "pump_prob", "similar", "horizon"})
 	for _, r := range t.Rows {
 		_ = w.Write([]string{
@@ -619,46 +598,34 @@ func saveRankTable(t RankTable) {
 			fmt.Sprint(r.ExpectedPct), fmt.Sprint(r.Score),
 			fmt.Sprint(r.RangeLow), fmt.Sprint(r.RangeHigh),
 			fmt.Sprint(r.Support), fmt.Sprint(r.Resistance),
-			fmt.Sprint(r.RVOL), r.CVD, fmt.Sprint(r.PumpProb), r.Similar, r.Horizon,
+			fmt.Sprint(r.RVOL), r.CVD, fmt.Sprint(r.PumpProb),
+			r.Similar, r.Horizon,
 		})
 	}
+	w.Flush()
 }
 
-// ─── اللوب الرئيسي — شغال طول الوقت ──────────
-
-func runTSEngine() {
-	_ = os.MkdirAll(engineCfg.OutDir, 0755)
-	lastDaily := ""
+// runEngineLoop — runs the maestro on a schedule
+func runEngineLoop() {
 	for {
-		now := time.Now().UTC()
-		day := now.Format("2006-01-02")
-
-		// الرانك اليومي كل يوم الساعة ٠٠:٠٥ بالتوقيت العالمي
-		if day != lastDaily && now.Hour() == 0 && now.Minute() < 5 {
-			daily := buildRank("daily", engineCfg.RankDaily, "tomorrow")
-			saveRankTable(daily)
-			lastDaily = day
-		}
-
-		// الرانك الأسبوعي كل أحد
-		if now.Weekday() == time.Sunday && now.Hour() == 1 && now.Minute() < 5 {
-			weekly := buildRank("weekly", engineCfg.RankWeekly, "week")
-			saveRankTable(weekly)
-		}
-
-		// تحديث تقارير كل السيمبلز كل ساعة
-		if now.Minute() < 2 {
-			mu.RLock()
-			syms := make([]string, 0, len(buckets))
-			for sym := range buckets {
-				syms = append(syms, sym)
-			}
-			mu.RUnlock()
-			for _, sym := range syms {
-				saveEngineReport(buildSymbolReport(sym))
-			}
-		}
-
 		time.Sleep(time.Minute)
+		mu.RLock()
+		syms := make([]string, 0, len(buckets))
+		for sym := range buckets {
+			syms = append(syms, sym)
+		}
+		mu.RUnlock()
+
+		for _, sym := range syms {
+			rep := buildSymbolReport(sym)
+			if rep.Score >= engineCfg.ScoreThreshold {
+				saveEngineReport(rep)
+			}
+		}
+
+		daily := buildRank("daily", engineCfg.RankDaily, "tomorrow")
+		saveRankTable(daily)
+		weekly := buildRank("weekly", engineCfg.RankWeekly, "week")
+		saveRankTable(weekly)
 	}
 }
