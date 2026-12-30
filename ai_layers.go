@@ -67,7 +67,7 @@ var (
 	geminiOnce sync.Once
 
 	// tsCache holds the latest TS snapshot per symbol, updated in background.
-	tsCache map[string]tsSnapshot
+	tsCache   = make(map[string]tsSnapshot)
 	tsCacheMu sync.RWMutex
 )
 
