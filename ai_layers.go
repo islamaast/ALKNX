@@ -68,7 +68,7 @@ var (
 
 	// tsCache holds the latest TS snapshot per symbol, updated in background.
 	tsCache   = map[string]tsSnapshot{} 
-	tsCacheMu sync.RW Mutex
+	tsCacheMu sync.RWMutex
 )
 
 func initGemini() {
