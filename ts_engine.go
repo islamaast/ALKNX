@@ -144,7 +144,7 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 	cmd := exec.Command("python3", engineCfg.ProphetScript)
 	cmd.Stdin = bytes.NewReader(payload)
 
-  	out, err := cmd.Output()
+  	out, err = cmd.Output()
 	if err != nil {
 		return nil
 	}
