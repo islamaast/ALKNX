@@ -504,7 +504,7 @@ func buildRank(kind string, limit int, horizonKey string) RankTable {
 		if !ok {
 			continue
 		}
-		cvdStr := "سالبة"
+	cvdStr := "سالبة"
 		if rep.SpotCVD > 0 {
 			cvdStr = "موجبة"
 		}
@@ -564,7 +564,7 @@ func querySymbol(sym string, question string) SymbolEngineReport {
 
 // Save and output
 
-var engineMu sync.RW Mutex
+var engineMu sync.RWMutex
 
 func saveEngineReport(rep SymbolEngineReport) {
 	engineMu.Lock()
