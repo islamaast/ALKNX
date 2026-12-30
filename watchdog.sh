@@ -17,7 +17,7 @@ restart() {
   log "RESTART: $1"
   pkill -f "$BIN" 2>/dev/null
   sleep 2
-  cd "$APP_DIR" && nohup "./$""$(basename $BIN)" >> server.log 2>&1 &
+  cd "$APP_DIR" && nohup "./$(basename $BIN)" >> server.log 2>&1 &
   log "started pid $!"
 }
 
