@@ -162,30 +162,31 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 		}
 	}
 
-	var out prophetOutput
 	var buf bytes.Buffer
+cmd.Stdin = bytes.NewReader(payload)
 cmd.stdout = &buf
-cmd.Run()
-var out prophetOutput
-json.NewDecoder(&buf).Decode(&out)
+
+done := make(chan error, 1)
+go func() { done <- cmd.Run() }()
+
+select {
+case <-time.After(time.Duration(engineCfg.ProphetTimeout) * time.Second):
+	_ = cmd.Process.Kill()
+	return nil
+case err := <-done:
+	if err != nil {
+		return nil
+	}
 }
 
-// mlForecast picks Prophet, falls back to Go Holt-Winters, then equations.
-// horizonBars: number of 30-min candles ahead (48 = 1 day, 336 = 1 week).
-func mlForecast(sym string, b [][4]float64, horizonBars int) HorizonForecast {
-	h := HorizonForecast{Horizon: fmt.Sprint(horizonBars, "x30m"), Model: "equations"}
-
-	if out := callProphet(sym, b, horizonBars); out != nil {
-		h.Direction = out.Direction
-		h.ExpectedPct = out.ExpectedRisePct
-		h.Confidence = out.Confidence
-		h.Model = "prophet"
-		// max rise/drop from the prediction band
-		last := (b[len(b)-1][1] + b[len(b)-1][2]) / 2
-		if last > 0 {
-			h.MaxRisePct = math.Max(0, (out.Upper-last)/last*100)
-			h.MaxDropPct = math.Max(0, (last-out.Lower)/last*100)
-		}
+var result prophetOutput
+if err := json.NewDecoder(&buf).Decode(&result); err != nil {
+	return nil
+}
+if result.Error != "" || result.Direction == "no data" {
+	return nil
+}
+return &result
 		return h
 	}
 
