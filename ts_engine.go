@@ -163,13 +163,11 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 	}
 
 	var out prophetOutput
-	if err := json.NewDecoder(&stdout).Decode(&out); err != nil {
-		return nil
-	}
-	if out.Error != "" || out.Direction == "no data" {
-		return nil
-	}
-	return &out
+	var buf bytes.Buffer
+cmd.stdout = &buf
+cmd.Run()
+var out prophetOutput
+json.NewDecoder(&buf).Decode(&out)
 }
 
 // mlForecast picks Prophet, falls back to Go Holt-Winters, then equations.
