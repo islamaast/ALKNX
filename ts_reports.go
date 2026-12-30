@@ -47,7 +47,7 @@ type PeriodReport struct {
 
 var (
 	reportsDir string
-	reportsMu  sync.RW Mutex
+	reportsMu  sync.RWMutex
 )
 
 func initReports(dir string) {
