@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -49,8 +50,10 @@ func (b *BucketStore) Add(symbol string, price, volume float64, ts time.Time) {
 		df = &dayFile{path: filepath.Join(b.dir, symbol, day+".json")}
 		_ = os.MkdirAll(filepath.Dir(df.path), 0755)
 		if data, err := os.ReadFile(df.path); err == nil {
-			_ = json.NewDecoder // placeholder
-			_ = data
+			var existing []Bucket
+			if json.NewDecoder(bytes.NewReader(data)).Decode(&existing) == nil {
+				df.buckets = existing
+			}
 		}
 		b.open[key] = df
 	}
@@ -94,6 +97,7 @@ func (b *BucketStore) Flush() error {
 }
 
 // Prune removes day files older than keepDays (default 90).
+// Dynamic rolling: computes cutoff from today, deletes anything older.
 func (b *BucketStore) Prune(keepDays int) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -130,7 +134,7 @@ func (b *BucketStore) ReadDay(symbol, day string) ([]Bucket, error) {
 		return nil, err
 	}
 	var buckets []Bucket
-	if err := json.NewDecoder(nilReader(data)).Decode(&buckets); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&buckets); err != nil {
 		return nil, err
 	}
 	return buckets, nil
@@ -154,14 +158,4 @@ func (b *BucketStore) SizeBytes() int64 {
 		return nil
 	})
 	return total
-}
-
-type nilReader []byte
-
-func (r nilReader) Read(p []byte) (int, error) {
-	n := copy(p, r)
-	if n == len(r) {
-		return n, nil
-	}
-	return n, nil
 }
