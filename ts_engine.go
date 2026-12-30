@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -27,13 +29,15 @@ type EngineConfig struct {
 	RankWeekly     int     // number of weekly rank coins
 	ScoreThreshold float64 // minimum score to enter rank
 	OutDir         string  // output folder
+	ProphetScript  string  // path to prophet_model.py
+	ProphetTimeout int     // seconds before falling back to Go model
 }
 
 func defaultEngineConfig() EngineConfig {
 	return EngineConfig{
 		MinCandles: 10, WindowCandles: 100, DiskKeepDays: 90,
 		RankDaily: 5, RankWeekly: 5, ScoreThreshold: 40,
-		OutDir: "ts_output",
+		OutDir: "ts_output", ProphetScript: "prophet_model.py", ProphetTimeout: 30,
 	}
 }
 
@@ -52,6 +56,7 @@ type HorizonForecast struct {
 	Support      float64 `json:"support"`       // nearest support
 	Resistance   float64 `json:"resistance"`    // nearest resistance
 	SimilarDates []string `json:"similar_dates"` // two closest historical states
+	Model        string  `json:"model"`         // prophet / holt-winters-go / equations
 }
 
 // SymbolEngineReport — full report for one coin
@@ -95,6 +100,115 @@ type RankTable struct {
 	Rows      []RankRow `json:"rows"`
 	TextAR    string    `json:"text_ar"`
 	TextEN    string    `json:"text_en"`
+}
+
+// prophetInput — payload sent to prophet_model.py via stdin
+type prophetInput struct {
+	Symbol       string    `json:"symbol"`
+	Timestamps   []int64   `json:"timestamps"`
+	Closes       []float64 `json:"closes"`
+	HorizonBars  int       `json:"horizon_bars"`
+}
+
+// prophetOutput — payload returned by prophet_model.py via stdout
+type prophetOutput struct {
+	Symbol          string  `json:"symbol"`
+	Direction       string  `json:"direction"`
+	PredictedClose  float64 `json:"predicted_close"`
+	ExpectedRisePct float64 `json:"expected_rise_pct"`
+	Confidence      float64 `json:"confidence"`
+	Lower           float64 `json:"lower"`
+	Upper           float64 `json:"upper"`
+	Model           string  `json:"model"`
+	Error           string  `json:"error"`
+}
+
+// callProphet runs prophet_model.py as a subprocess with a timeout.
+// Returns nil on any failure so the caller can fall back.
+func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutput {
+	if len(buckets) < 30 {
+		return nil
+	}
+
+	in := prophetInput{Symbol: sym, HorizonBars: horizonBars}
+	for _, b := range buckets {
+		in.Timestamps = append(in.Timestamps, b[0])
+		in.Closes = append(in.Closes, (b[1]+b[2])/2)
+	}
+
+	payload, err := json.Marshal(in)
+	if err != nil {
+		return nil
+	}
+
+	cmd := exec.Command("python3", engineCfg.ProphetScript)
+	cmd.Stdin = bytes.NewReader(payload)
+
+	var stdout bytes.Buffer
+	cmd.stdout = &stdout
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Run() }()
+
+	select {
+	case <-time.After(time.Duration(engineCfg.ProphetTimeout) * time.Second):
+		_ = cmd.Process.Kill()
+		return nil
+	case err := <-done:
+		if err != nil {
+			return nil
+		}
+	}
+
+	var out prophetOutput
+	if err := json.NewDecoder(&stdout).Decode(&out); err != nil {
+		return nil
+	}
+	if out.Error != "" || out.Direction == "no data" {
+		return nil
+	}
+	return &out
+}
+
+// mlForecast picks Prophet, falls back to Go Holt-Winters, then equations.
+// horizonBars: number of 30-min candles ahead (48 = 1 day, 336 = 1 week).
+func mlForecast(sym string, b [][4]float64, horizonBars int) HorizonForecast {
+	h := HorizonForecast{Horizon: fmt.Sprint(horizonBars, "x30m"), Model: "equations"}
+
+	if out := callProphet(sym, b, horizonBars); out != nil {
+		h.Direction = out.Direction
+		h.ExpectedPct = out.ExpectedRisePct
+		h.Confidence = out.Confidence
+		h.Model = "prophet"
+		// max rise/drop from the prediction band
+		last := (b[len(b)-1][1] + b[len(b)-1][2]) / 2
+		if last > 0 {
+			h.MaxRisePct = math.Max(0, (out.Upper-last)/last*100)
+			h.MaxDropPct = math.Max(0, (last-out.Lower)/last*100)
+		}
+		return h
+	}
+
+	// Go fallback: Holt-Winters
+	closes := make([]float64, len(b))
+	for i, x := range b {
+		closes[i] = (x[1] + x[2]) / 2
+	}
+	period := 48 // one day of 30-min candles
+	if len(closes) < period*2 {
+		period = len(closes) / 2
+	}
+	if period < 2 {
+		return h
+	}
+	g := holtWintersForecast(sym, closes, period, horizonBars)
+	h.Direction = g.Direction
+	h.ExpectedPct = g.RisePct
+	h.Confidence = g.Confidence
+	h.MaxRisePct = math.Max(0, (g.Upper-(b[len(b)-1][1]+b[len(b)-1][2])/2)/((b[len(b)-1][1]+b[len(b)-1][2])/2)*100)
+	h.MaxDropPct = math.Max(0, (((b[len(b)-1][1]+b[len(b)-1][2])/2)-g.Lower)/((b[len(b)-1][1]+b[len(b)-1][2])/2)*100)
+	h.Model = "holt-winters-go"
+	return h
 }
 
 // Prediction equations
@@ -418,8 +532,10 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 	rep.SpotCVD = cvd
 	rep.PumpProb = ps
 
-	rep.Horizons["tomorrow"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 1)
-	rep.Horizons["week"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 7)
+	// ML-driven horizons: 48 bars = 1 day (tomorrow), 336 = 1 week
+	rep.Horizons["tomorrow"] = mlForecast(sym, b, 48)
+	rep.Horizons["week"] = mlForecast(sym, b, 336)
+	// Longer horizons still use the equation model (Prophet window is limited)
 	rep.Horizons["month"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 30)
 	rep.Horizons["3month"] = horizonForecast(rep.Direction, atrV, last, rep.Std, rz, hr, 90)
 
@@ -445,7 +561,7 @@ func buildSymbolReport(sym string) SymbolEngineReport {
 }
 
 func horizonForecast(dir string, atrV, last, std, rz, hr float64, days int) HorizonForecast {
-	h := HorizonForecast{Horizon: fmt.Sprint(days, "d"), Direction: dir}
+	h := HorizonForecast{Horizon: fmt.Sprint(days, "d"), Direction: dir, Model: "equations"}
 	if last <= 0 {
 		return h
 	}
