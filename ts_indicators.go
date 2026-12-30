@@ -162,7 +162,11 @@ func stochastic(prices []float64, n int) (k, d float64) {
 	if len(prices) >= n+2 {
 		var sumK float64
 		for i := len(prices) - 3; i < len(prices); i++ {
-			w := prices[max(0, i-n+1) : i+1]
+			start := i - n + 1
+			if start < 0 {
+				start = 0
+			}
+			w := prices[start : i+1]
 			mn, mx := w[0], w[0]
 			for _, p := range w {
 				if p < mn {
@@ -446,7 +450,7 @@ func rankSymbolsByVolume() []string {
 // tsReportBySymbol returns an on-demand report for one symbol.
 func tsReportBySymbol(sym string) tsSnapshot {
 	mu.RLock()
-	b := store.Buckets.Get(sym)
+	b := buckets[sym]
 	mu.RUnlock()
 	return forecastTSFull(sym, b)
 }
