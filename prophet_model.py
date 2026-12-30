@@ -1,64 +1,58 @@
 #!/usr/bin/env python3
-"""Prophet forecasting for ALKNX 30-minute candles.
-Called from Go with JSON on stdin, returns JSON forecast on stdout.
+"""Prophet-based forecasting model for ALKNX.
+Called from Go via subprocess. Reads JSON from stdin, writes JSON to stdout.
 
 Input JSON:
   {
     "symbol": "BTCUSDT",
-    "candles": [          # oldest first
-      {"ts": "2026-12-29T10:00:00Z", "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.05, "volume": 1000.0},
-      ...
-    ],
-    "horizons_hours": [6, 24, 168, 720, 2160]   # 6h, 1d, 1w, 1m, 3m
+    "timestamps": [1700000000, ...],   # unix seconds
+    "closes":    [42000.0, ...],
+    "horizon_bars": 12                 # candles ahead to forecast
   }
 
 Output JSON:
   {
     "symbol": "BTCUSDT",
-    "forecasts": [
-      {"horizon_hours": 6, "predicted": 1.12, "lower": 1.05, "upper": 1.19, "direction": "up"},
-      ...
-    ],
-    "model_info": {"n_candles": 200, "trained": true}
+    "direction": "up" | "down" | "flat",
+    "predicted_close": 42150.0,
+    "expected_rise_pct": 0.36,
+    "confidence": 72.5,
+    "lower": 41800.0,
+    "upper": 42500.0,
+    "model": "prophet"
   }
 """
 
-import json
 import sys
-import math
-
-try:
-    from prophet import Prophet
-    import pandas as pd
-except ImportError:
-    print(json.dumps({"error": "prophet or pandas not installed. Run: pip install prophet pandas"}))
-    sys.exit(1)
+import json
 
 
 def main():
-    raw = sys.stdin.read()
-    if not raw.strip():
-        print(json.dumps({"error": "no input on stdin"}))
-        sys.exit(1)
+    try:
+        raw = sys.stdin.read()
+        data = json.loads(raw)
+    except Exception as e:
+        print(json.dumps({"error": f"bad input: {e}", "model": "prophet"}))
+        return
 
-    data = json.loads(raw)
-    symbol = data.get("symbol", "UNKNOWN")
-    candles = data.get("candles", [])
-    horizons = data.get("horizons_hours", [6, 24, 168, 720, 2160])
+    symbol = data.get("symbol", "?")
+    ts = data.get("timestamps", [])
+    closes = data.get("closes", [])
+    horizon = int(data.get("horizon_bars", 12))
 
-    if len(candles) < 30:
-        print(json.dumps({"symbol": symbol, "error": "need at least 30 candles", "n_candles": len(candles)}))
-        sys.exit(0)
+    if len(closes) < 30 or len(ts) != len(closes):
+        print(json.dumps({"symbol": symbol, "direction": "no data", "model": "prophet", "confidence": 0}))
+        return
 
-    # Build dataframe: ds = timestamp, y = close price
-    rows = []
-    for c in candles:
-        rows.append({"ds": c["ts"], "y": float(c["close"])})
-    df = pd.DataFrame(rows)
-    df["ds"] = pd.to_datetime(df["ds"], utc=True)
-    df = df.drop_duplicates(subset="ds").sort_values("ds").reset_index(drop=True)
+    try:
+        from prophet import Prophet
+        import pandas as pd
+    except ImportError:
+        print(json.dumps({"symbol": symbol, "direction": "no data", "model": "prophet", "confidence": 0, "error": "prophet not installed"}))
+        return
 
-    # Prophet with daily seasonality (30-min data has intraday patterns)
+    df = pd.DataFrame({"ds": pd.to_datetime(ts, unit="s"), "y": closes})
+
     model = Prophet(
         daily_seasonality=True,
         weekly_seasonality=True,
@@ -68,38 +62,37 @@ def main():
     )
     model.fit(df)
 
-    last_ts = df["ds"].iloc[-1]
-    forecasts = []
-    for h in horizons:
-        future_ts = last_ts + pd.Timedelta(hours=h)
-        fut = pd.DataFrame({"ds": [future_ts]})
-        pred = model.predict(fut)
-        yhat = float(pred["yhat"].iloc[0])
-        lo = float(pred["yhat_lower"].iloc[0])
-        hi = float(pred["yhat_upper"].iloc[0])
-        last_close = float(df["y"].iloc[-1])
-        direction = "up" if yhat > last_close else ("down" if yhat < last_close else "flat")
-        # confidence: how far the prediction is from last close relative to the band width
-        band_width = hi - lo
-        if band_width > 0:
-            conf = min(100.0, abs(yhat - last_close) / band_width * 50.0)
-        else:
-            conf = 0.0
-        forecasts.append({
-            "horizon_hours": h,
-            "predicted": round(yhat, 8),
-            "lower": round(lo, 8),
-            "upper": round(hi, 8),
-            "direction": direction,
-            "confidence": round(conf, 2),
-        })
+    future = model.make_future_dataframe(periods=horizon, freq="30min", include_history=False)
+    forecast = model.predict(future)
 
-    out = {
+    row = forecast.iloc[-1]
+    pred = float(row["yhat"])
+    lower = float(row["yhat_lower"])
+    upper = float(row["yhat_upper"])
+    last = float(closes[-1])
+
+    rise_pct = (pred - last) / last * 100 if last > 0 else 0.0
+    if rise_pct > 0.05:
+        direction = "up"
+    elif rise_pct < -0.05:
+        direction = "down"
+    else:
+        direction = "flat"
+
+    # confidence: how far pred is from last relative to the band width
+    band = max(upper - lower, 1e-9)
+    conf = min(abs(pred - last) / band * 100, 100.0)
+
+    print(json.dumps({
         "symbol": symbol,
-        "forecasts": forecasts,
-        "model_info": {"n_candles": len(df), "trained": True},
-    }
-    print(json.dumps(out))
+        "direction": direction,
+        "predicted_close": round(pred, 6),
+        "expected_rise_pct": round(rise_pct, 4),
+        "confidence": round(conf, 2),
+        "lower": round(lower, 6),
+        "upper": round(upper, 6),
+        "model": "prophet",
+    }))
 
 
 if __name__ == "__main__":
