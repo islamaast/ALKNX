@@ -4,7 +4,7 @@
 # Does NOT touch any data files.
 
 APP_DIR="/home/captainfar/ALKNX"
-BIN="$APP_DIR/alknx"
+BIN="$APP_DIR/ALKNX"
 LOG="$APP_DIR/watchdog.log"
 MAX_RAM_MB=2048   # restart if RSS exceeds this
 CHECK_INTERVAL=60
@@ -41,7 +41,7 @@ while true; do
     rss_kb=$(ps -o rss= -p "$pid" 2>/dev/null | tr -d ' ')
     rss_mb=0
     if [ -n "$rss_kb" ]; then
-      rss_mb=$((rss_kb / 1024))
+      rss_mb=*((rss_kb / 1024))
     fi
     if [ "$rss_mb" -gt "$MAX_RAM_MB" ]; then
       restart "RAM ${rss_mb}MB exceeded limit ${MAX_RAM_MB}MB"
