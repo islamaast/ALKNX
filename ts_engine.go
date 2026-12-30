@@ -187,6 +187,8 @@ if result.Error != "" || result.Direction == "no data" {
 	return nil
 }
 return &result
+}
+return &result
 		return h
 	}
 
