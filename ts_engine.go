@@ -163,7 +163,7 @@ func garmanKlassVol(buckets [][4]float64, n int) float64 {
 		u := math.Log(b[2] / open)
 		d := math.Log(b[1] / open)
 		c := math.Log(close / open)
-		sum += 0.5*u*u - (2*math.Log(2)-1)*c*c
+		sum += 0.5*u*u - (2*math.Log(2)-1)*c*c + d*d
 	}
 	return math.Sqrt(math.Abs(sum) / float64(n))
 }
