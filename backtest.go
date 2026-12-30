@@ -97,7 +97,6 @@ func loadAllDailyReports(dir string) map[string][]DailyReport {
 }
 
 func bytesReader(b []byte) *bytesReaderType { return &bytesReaderType{b: b} }
-
 type bytesReaderType struct{ b []byte; i int }
 
 func (r *bytesReaderType) Read(p []byte) (int, error) {
@@ -135,10 +134,8 @@ func runBacktest(reportsDir string) {
 			if err != nil {
 				continue
 			}
-			// rebuild a pseudo period report at each slot using data available up to this day
 			for _, sl := range slots {
 				slotTime := time.Date(day.Year(), day.Month(), day.Day(), sl.h, sl.m, 0, 0, cairoTZ)
-				// use only reports up to this day (inclusive) — the engine's real cutoff
 				sub := reps[:i+1]
 				if len(sub) < 2 {
 					continue
@@ -185,8 +182,6 @@ func pad(m int) string {
 	return fmt.Sprint(m)
 }
 
-// pseudoPeriodReport mimics buildPeriodReport but on a caller-supplied slice
-// (so the backtest never peeks into the future).
 func pseudoPeriodReport(sym string, reps []DailyReport) PeriodReport {
 	pr := PeriodReport{Symbol: sym, Trend: "flat", Forecast: "insufficient data"}
 	if len(reps) < 2 {
@@ -247,7 +242,6 @@ func printBacktestReport(results []btResult) {
 	fmt.Print("\n=== BACKTEST RESULTS ===\n")
 	fmt.Print(fmt.Sprint("Total predictions evaluated: ", len(results), "\n"))
 
-	// per slot x horizon
 	type shKey struct{ slot, hz string }
 	acc := map[shKey]*slotStats
 	for _, r := range results {
@@ -279,10 +273,9 @@ func printBacktestReport(results []btResult) {
 	fmt.Print(fmt.Sprint(fmt.Sprint("Slot"), " | Horizon | N | HitRate | AvgConf | MAE\n"))
 	for _, s := range rows {
 		fmt.Print(fmt.Sprint(s.Slot, " | ", s.Horizon, " | ", s.Total, " | ",
-			round1(s.HitRate), "% | ", round1(s.AvgConf), " | ", round1(s.MAE), "\n"))
+			round1(s.HitRate), " | ", round1(s.AvgConf), " | ", round1(s.MAE), "\n"))
 	}
 
-	// calibration table: bucket by predicted confidence
 	fmt.Print("\n=== CALIBRATION (predicted confidence vs actual hit rate) ===\n")
 	buckets := []calibBucket{{0, 20, 0, 0, 0}, {20, 40, 0, 0, 0}, {40, 60, 0, 0, 0}, {60, 80, 0, 0, 0}, {80, 100, 0, 0, 0}}
 	for _, r := range results {
@@ -304,7 +297,7 @@ func printBacktestReport(results []btResult) {
 		}
 		b.ActualRate = float64(b.Hits) / float64(b.Count) * 100
 		fmt.Print(fmt.Sprint(b.PredLo, "-", b.PredHi, " predicted | actual hit ",
-			round1(b.ActualRate), "% | n=", b.Count, "\n"))
+			round1(b.ActualRate), " | n=", b.Count, "\n"))
 	}
 }
 
@@ -322,7 +315,6 @@ func saveBacktestArtifacts(results []btResult) {
 	fmt.Print(fmt.Sprint("Backtest artifacts saved to ", outDir, "\n"))
 }
 
-// runBacktestCLI is the entry point when started with --backtest flag.
 func runBacktestCLI() {
 	if len(os.Args) < 2 {
 		fmt.Print("Usage: alknx --backtest <reports_dir>\n")
