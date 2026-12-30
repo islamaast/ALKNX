@@ -262,15 +262,24 @@ func savePeriodReport(sym string, pr PeriodReport) {
 	_ = os.WriteFile(filepath.Join(dir, pr.Period+".json"), data, 0644)
 }
 
-// runReportsLoop saves daily reports at end of each UTC day and rebuilds
-// period reports every 6 hours.
+// cairoTZ is Egypt local time (UTC+2, no DST since 2016).
+var cairoTZ = time.FixedZone("Cairo", 2*60*60)
+
+// reportHours are the local Cairo hours when reports fire: 5, 11, 17, 23.
+var reportHours = map[int]bool{5: true, 11: true, 17: true, 23: true}
+
+// runReportsLoop saves daily reports at end of each local day and rebuilds
+// period reports at Cairo local hours 5, 11, 17, 23.
 func runReportsLoop() {
 	lastDay := ""
+	lastReportHour := -1
 	for {
-		now := time.Now().UTC()
+		now := time.Now().In(cairoTZ)
 		day := now.Format("2006-01-02")
-		if day != lastDay && now.Hour() >= 0 {
-			// snapshot all symbols for yesterday
+		hour := now.Hour()
+
+		// daily snapshot once per local day
+		if day != lastDay {
 			tsCacheMu.RLock()
 			symbols := make([]string, 0, len(tsCache))
 			for sym := range tsCache {
@@ -295,10 +304,15 @@ func runReportsLoop() {
 			mu.RUnlock()
 			lastDay = day
 		}
-		// rebuild period reports every 6 hours
-		if now.Hour()%6 == 0 && now.Minute() < 5 {
+
+		// period reports at 5, 11, 17, 23 local Cairo time, once per hour
+		if reportHours[hour] && hour != lastReportHour {
 			generateAllPeriodReports()
+			lastReportHour = hour
+		} else if !reportHours[hour] {
+			lastReportHour = -1
 		}
+
 		time.Sleep(time.Minute)
 	}
 }
