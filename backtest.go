@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 
 // Backtest horizons in hours from each report slot.
 var horizons = []struct {
-	name string
+	name  string
 	hours int
 }{
 	{"6h", 6}, {"1d", 24}, {"1w", 168}, {"1m", 720}, {"3m", 2160},
@@ -34,7 +35,7 @@ type btPrediction struct {
 }
 
 type btResult struct {
-	Prediction btPrediction
+	Prediction  btPrediction
 	ActualPrice float64 `json:"actual_price"`
 	ActualRet   float64 `json:"actual_return_pct"`
 	Hit         bool    `json:"hit"`
@@ -58,7 +59,7 @@ type calibBucket struct {
 }
 
 func loadAllDailyReports(dir string) map[string][]DailyReport {
-	out := map[string][]DailyReport{}
+	out := map[string][]DailyReport{} 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return out
@@ -101,7 +102,7 @@ type bytesReaderType struct{ b []byte; i int }
 
 func (r *bytesReaderType) Read(p []byte) (int, error) {
 	if r.i >= len(r.b) {
-		return 0, fmt.Err("%w", os.ErrClosed)
+		return 0, io.EOF
 	}
 	n := copy(p, r.b[r.i:])
 	r.i += n
@@ -143,7 +144,7 @@ func runBacktest(reportsDir string) {
 					continue
 				}
 				pr := pseudoPeriodReport(sym, sub)
-				if pr.Forecast == "insufficient data" || pr.Forecast == "range-bound" && pr.Confidence == 0 {
+				if pr.Forecast == "insufficient data" || (pr.Forecast == "range-bound" && pr.Confidence == 0) {
 					continue
 				}
 				priceAt := r.Close
@@ -247,10 +248,10 @@ func printBacktestReport(results []btResult) {
 	fmt.Print(fmt.Sprint("Total predictions evaluated: ", len(results), "\n"))
 
 	// per slot x horizon
-	type key struct{ slot, hz string }
-	acc := map[key]*slotStats
+	type shKey struct{ slot, hz string }
+	acc := map[shKey]*slotStats
 	for _, r := range results {
-		k := key{r.Prediction.Slot, r.Prediction.Horizon}
+		k := shKey{r.Prediction.Slot, r.Prediction.Horizon}
 		if acc[k] == nil {
 			acc[k] = &slotStats{Slot: r.Prediction.Slot, Horizon: r.Prediction.Horizon}
 		}
