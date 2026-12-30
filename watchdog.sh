@@ -3,7 +3,7 @@
 # Checks every 60s: 1) process running, 2) RAM usage. Restarts on failure.
 # Does NOT touch any data files.
 
-APP_DIR="/home/opc/ALKNX"
+APP_DIR="/home/captainfar/ALKNX"
 BIN="$APP_DIR/alknx"
 LOG="$APP_DIR/watchdog.log"
 MAX_RAM_MB=2048   # restart if RSS exceeds this
@@ -17,7 +17,7 @@ restart() {
   log "RESTART: $1"
   pkill -f "$BIN" 2>/dev/null
   sleep 2
-  cd "$APP_DIR" && nohup ./"./$(basename $BIN)" >> server.log 2>&1 &
+  cd "$APP_DIR" && nohup "./$""$(basename $BIN)" >> server.log 2>&1 &
   log "started pid $!"
 }
 
