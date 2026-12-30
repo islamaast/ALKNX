@@ -142,7 +142,7 @@ func (r *bytesReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-var ioEOF = &eofError{} 
+var ioEOF = &EOFError{} 
 type EOFError struct{} 
 func (e *EOFError) Error() string { return "EOF" }
 
