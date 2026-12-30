@@ -228,17 +228,27 @@ func runTSBackground() {
 		mu.RUnlock()
 
 		for _, sym := range allSyms {
-			mu.RLock()
-			b := buckets[sym]
-			mu.RUnlock()
-			if len(b) < 10 {
-				continue
-			}
-			// TS engine runs on every coin before filters decide anything
-			snap := forecastTSFull(sym, b)
-			tsCacheMu.Lock()
-			tsCache[sym] = snap
-			tsCacheMu.Unlock()
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						fmt.Print("TS panic for ", sym, ": ", r, "\n")
+					}
+				}()
+				mu.RLock()
+				b := buckets[sym]
+				mu.RUnlock()
+				if len(b) < 10 {
+					return
+				}
+				// TS engine runs on every coin before filters decide anything
+				snap := forecastTSFull(sym, b)
+				tsCacheMu.Lock()
+				if tsCache == nil {
+					tsCache = make(map[string]tsSnapshot)
+				}
+				tsCache[sym] = snap
+				tsCacheMu.Unlock()
+			}()
 			// small pause between symbols to avoid CPU spikes
 			time.Sleep(5 * time.Millisecond)
 		}
