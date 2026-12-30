@@ -846,36 +846,38 @@ func main() {
 
 	go loadHistory()
 
-	idx := 0
 	for {
-		if idx >= len(exchanges) {
-			idx = 0
-		}
-		ex := exchanges[idx]
-		stop := make(chan struct{})
+		idx := 0
+		for {
+			if idx >= len(exchanges) {
+				idx = 0
+			}
+			ex := exchanges[idx]
+			stop := make(chan struct{})
 
-		if ex.kind != "binance" {
-			go func() {
-				ticker := time.NewTicker(60 * time.Second)
-				defer ticker.Stop()
-				for {
-					select {
-					case <-ticker.C:
-						if testBinance() {
-							fmt.Print("Binance is back, switching...\n")
-							close(stop)
+			if ex.kind != "binance" {
+				go func() {
+					ticker := time.NewTicker(60 * time.Second)
+					defer ticker.Stop()
+					for {
+						select {
+						case <-ticker.C:
+							if testBinance() {
+								fmt.Print("Binance is back, switching...\n")
+								close(stop)
+								return
+							}
+						case <-stop:
 							return
 						}
-					case <-stop:
-						return
 					}
-				}
-			}()
-		}
+				}()
+			}
 
-		err := runConn(ex, stop)
-		fmt.Print(ex.name, " disconnected: ", err, "\n")
-		idx++
-		time.Sleep(3 * time.Second)
+			err := runConn(ex, stop)
+			fmt.Print(ex.name, " disconnected: ", err, "\n")
+			idx++
+			time.Sleep(3 * time.Second)
+		}
 	}
 }
