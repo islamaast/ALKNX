@@ -265,18 +265,27 @@ func savePeriodReport(sym string, pr PeriodReport) {
 // cairoTZ is Egypt local time (UTC+2, no DST since 2016).
 var cairoTZ = time.FixedZone("Cairo", 2*60*60)
 
-// reportHours are the local Cairo hours when reports fire: 5, 11, 17, 23.
-var reportHours = map[int]bool{5: true, 11: true, 17: true, 23: true}
+// isReportTime returns true at Cairo local times 4:15, 10:00, 16:00, 22:00.
+func isReportTime(t time.Time) bool {
+	h, m := t.Hour(), t.Minute()
+	switch h {
+	case 4:
+		return m >= 15 && m < 16
+	case 10, 16, 22:
+		return m < 1
+	}
+	return false
+}
 
 // runReportsLoop saves daily reports at end of each local day and rebuilds
-// period reports at Cairo local hours 5, 11, 17, 23.
+// period reports at Cairo local times 4:15, 10:00, 16:00, 22:00.
 func runReportsLoop() {
 	lastDay := ""
-	lastReportHour := -1
+	lastReportKey := ""
 	for {
 		now := time.Now().In(cairoTZ)
 		day := now.Format("2006-01-02")
-		hour := now.Hour()
+		key := now.Format("2006-01-02 15:04")
 
 		// daily snapshot once per local day
 		if day != lastDay {
@@ -305,12 +314,12 @@ func runReportsLoop() {
 			lastDay = day
 		}
 
-		// period reports at 5, 11, 17, 23 local Cairo time, once per hour
-		if reportHours[hour] && hour != lastReportHour {
+		// period reports at 4:15, 10:00, 16:00, 22:00 local Cairo time, once per slot
+		if isReportTime(now) && key != lastReportKey {
 			generateAllPeriodReports()
-			lastReportHour = hour
-		} else if !reportHours[hour] {
-			lastReportHour = -1
+			lastReportKey = key
+		} else if !isReportTime(now) {
+			lastReportKey = ""
 		}
 
 		time.Sleep(time.Minute)
