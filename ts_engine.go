@@ -188,6 +188,23 @@ if result.Error != "" || result.Direction == "no data" {
 }
 return &result
 }
+
+func mlForecast(sym string, b [][4]float64, horizonBars int) HorizonForecast {
+	h := HorizonForecast{Horizon: fmt.Sprint(horizonBars, "x30m"), Model: "equations"}
+
+	if out := callProphet(sym, b, horizonBars); out != nil {
+		h.Direction = out.Direction
+		h.ExpectedPct = out.ExpectedRisePct
+		h.Confidence = out.Confidence
+		h.Model = "prophet"
+		last := (b[len(b)-1][1] + b[len(b)-1][2]) / 2
+		if last > 0 {
+			h.MaxRisePct = math.Max(0, (out.Upper-last)/last*100)
+			h.MaxDropPct = math.Max(0, (last-out.Lower)/last*100)
+		}
+		return h
+	}
+
 	// Go fallback: Holt-Winters
 	closes := make([]float64, len(b))
 	for i, x := range b {
