@@ -161,26 +161,13 @@ func callProphet(sym string, buckets [][4]float64, horizonBars int) *prophetOutp
 			return nil
 		}
 	}
-
-	var buf bytes.Buffer
-cmd.Stdin = bytes.NewReader(payload)
-cmd.stdout = &buf
-
-done := make(chan error, 1)
-go func() { done <- cmd.Run() }()
-
-select {
-case <-time.After(time.Duration(engineCfg.ProphetTimeout) * time.Second):
-	_ = cmd.Process.Kill()
+out, err := cmd.Output()
+if err != nil {
 	return nil
-case err := <-done:
-	if err != nil {
-		return nil
-	}
 }
 
 var result prophetOutput
-if err := json.NewDecoder(&buf).Decode(&result); err != nil {
+if err := json.NewDecoder(bytes.NewReader(out)).Decode(&result); err != nil {
 	return nil
 }
 if result.Error != "" || result.Direction == "no data" {
