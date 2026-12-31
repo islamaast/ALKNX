@@ -690,6 +690,78 @@ func handleWatch(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "symbol": req.Symbol, "price": req.Price})
 }
 
+func handleReport(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+
+	period := r.URL.Query().Get("period")
+	if period == "" {
+		period = "day"
+	}
+	symbol := strings.ToUpper(r.URL.Query().Get("symbol"))
+
+	mu.RLock()
+	syms := make([]string, 0, len(volumes))
+	for s := range volumes {
+		syms = append(syms, s)
+	}
+	mu.RUnlock()
+
+	type scored struct {
+		Symbol   string
+		Score    float64
+		Day      map[string]interface{} `json:"day,omitzero"`
+		Tomorrow map[string]interface{} `json:"tomorrow,omitzero"`
+		Week     map[string]interface{} `json:"week,omitzero"`
+	}
+	var results []scored
+
+	for _, s := range syms {
+		b := buckets[s]
+		res := forecastTSFull(s, b)
+		if res.Score < 0 {
+			continue
+		}
+		sc := scored{Symbol: s}
+		switch period {
+		case "day":
+			sc.Score = res.Score
+			sc.Day = map[string]interface{}{"score": res.Score, "direction": res.Direction}
+		case "tomorrow":
+			sc.Score = res.Score
+			sc.Tomorrow = map[string]interface{}{"score": res.Score, "direction": res.Direction}
+		case "week":
+			sc.Score = res.Score
+			sc.Week = map[string]interface{}{"score": res.Score, "direction": res.Direction}
+		}
+		results = append(results, sc)
+	}
+
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].Score > results[j].Score
+	})
+
+	if symbol != "" {
+		for _, r := range results {
+			if r.Symbol == symbol {
+				json.NewEncoder(w).Encode(r)
+				return
+			}
+		}
+		http.Error(w, "symbol not found", 404)
+		return
+	}
+
+	limit := 10
+	if len(results) < limit {
+		limit = len(results)
+	}
+	json.NewEncoder(w).Encode(results[:limit])
+}
+
 func startHTTP() {
 	http.HandleFunc("/settings", handleSettings)
 	http.HandleFunc("/watch", handleWatch)
