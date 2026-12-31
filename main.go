@@ -693,6 +693,7 @@ func handleWatch(w http.ResponseWriter, r *http.Request) {
 func startHTTP() {
 	http.HandleFunc("/settings", handleSettings)
 	http.HandleFunc("/watch", handleWatch)
+	http.HandleFunc("/report", handleReport)
 	go func() {
 		fmt.Print("HTTP API listening on :8080\n")
 		if err := http.ListenAndServe(":8080", nil); err != nil {
